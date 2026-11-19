@@ -246,17 +246,29 @@ public final class MainActivity extends Activity {
                 }).setNegativeButton(tr("Cancel", "Hủy"), null).show());
     }
 
+    private static final int[] FPS_OPTIONS = {60, 90, 120, 144};
+
+    private static int fpsIndex(int fps) {
+        return fps == 60 ? 0 : fps == 90 ? 1 : fps == 144 ? 3 : 2;
+    }
+
     private void buildSettings() {
         LinearLayout features = card(tr("Defaults for new games", "Mặc định cho trò chơi mới"));
         text(features, tr("Copied when adding a game. Existing game profiles stay unchanged.",
                 "Sao chép khi thêm trò chơi. Không thay đổi profile trò chơi đã có."), 13, MUTED, false);
-        toggle(features, "memc", tr("Default frame interpolation", "Nội suy mặc định"), "MEMC", true);
+        toggle(features, "memc", tr("Default frame interpolation", "Nội suy mặc định"), "MEMC (60 / 90 / 120 / 144 FPS)", true);
         toggle(features, "vsr", tr("Default super resolution", "Siêu độ phân giải mặc định"), "VSR", true);
+        toggle(features, "display", tr("Display & filter unlock", "Mở khóa màn hình & bộ lọc"),
+                tr("90/144Hz refresh rate, private 144Hz, Q2 Light Reconstruction & PQ Enhance",
+                        "Tần số quét 90/144Hz thực, bộ lọc Ánh sáng Q2 & Nguyên bản"), true);
+        toggle(features, "tools", tr("Sidebar & touch/audio tools", "Công cụ sidebar, cảm ứng & âm thanh"),
+                tr("Super Touch (VsyncImd), Super Gyro, swipe/joystick & 300Hz+ touch, Esports, AI voice, EQ, 4D",
+                        "Cảm ứng siêu nhạy, Siêu Gyro, nhạy vuốt/joystick & lấy mẫu tối đa, Esports, đổi giọng AI, EQ, 4D"), true);
         LinearLayout frames = card(tr("Default frame rate", "Khung hình mặc định"));
         text(frames, tr("For newly added games", "Dành cho trò chơi thêm mới"), 13, MUTED, false);
         fps = new Spinner(this);
         ArrayAdapter<String> adapter = new ArrayAdapter<String>(this, android.R.layout.simple_spinner_item,
-                new String[]{"30 → 60 FPS", "45 → 90 FPS", "60 → 120 FPS"}) {
+                new String[]{"30 → 60 FPS", "45 → 90 FPS", "60 → 120 FPS", "72 → 144 FPS"}) {
             @Override public View getView(int position, View convertView, android.view.ViewGroup parent) {
                 TextView view = (TextView)super.getView(position, convertView, parent);
                 view.setTextColor(ACCENT);
@@ -270,12 +282,12 @@ public final class MainActivity extends Activity {
         fps.setContentDescription(tr("Frame interpolation profile", "Profile nội suy khung hình"));
         fps.setBackgroundTintList(ColorStateList.valueOf(ACCENT));
         int value = prefs.getInt("target_fps", 120);
-        fps.setSelection(value == 60 ? 0 : value == 90 ? 1 : 2);
+        fps.setSelection(fpsIndex(value));
         frames.addView(fps, new LinearLayout.LayoutParams(-1, dp(56)));
 
         fps.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-                int target = new int[]{60, 90, 120}[position];
+                int target = FPS_OPTIONS[position];
                 if (prefs.getInt("target_fps", 120) == target) return;
                 prefs.edit().putInt("target_fps", target).apply();
                 ConfigStore.publish(MainActivity.this);
@@ -514,7 +526,9 @@ public final class MainActivity extends Activity {
                 JSONObject profile = profile(pkg);
                 profileChip(chips, "MEMC " + onOff(profile.optBoolean("memc", true)) + " · VSR "
                         + onOff(profile.optBoolean("vsr", true)));
-                profileChip(chips, profile.optInt("target_fps", 120) + " FPS");
+                profileChip(chips, "144Hz/Q2 " + onOff(profile.optBoolean("display", true)) + " · "
+                        + tr("Tools ", "Công cụ ") + onOff(profile.optBoolean("tools", true)) + " · "
+                        + profile.optInt("target_fps", 120) + " FPS");
             } catch (JSONException error) {
                 text(chips, tr("Invalid profile data", "Dữ liệu profile không hợp lệ"), 12, MUTED, false);
             }
@@ -571,7 +585,9 @@ public final class MainActivity extends Activity {
         int target = prefs.getInt("target_fps", 120);
         return new JSONObject().put("memc", prefs.getBoolean("memc", true))
                 .put("vsr", prefs.getBoolean("vsr", true))
-                .put("target_fps", target == 60 || target == 90 ? target : 120);
+                .put("display", prefs.getBoolean("display", true))
+                .put("tools", prefs.getBoolean("tools", true))
+                .put("target_fps", target == 60 || target == 90 || target == 144 ? target : 120);
     }
 
     private JSONObject profile(String pkg) throws JSONException {
@@ -600,14 +616,18 @@ public final class MainActivity extends Activity {
             content.setPadding(dp(24), dp(8), dp(24), dp(8));
             Switch memc = profileSwitch(content, "MEMC", current.optBoolean("memc", true));
             Switch vsr = profileSwitch(content, "VSR", current.optBoolean("vsr", true));
+            Switch display = profileSwitch(content, tr("Display & filter (90/144Hz, Q2)", "Màn hình & bộ lọc (90/144Hz, Q2)"),
+                    current.optBoolean("display", true));
+            Switch tools = profileSwitch(content, tr("Sidebar, touch & audio tools", "Công cụ sidebar, cảm ứng & âm thanh"),
+                    current.optBoolean("tools", true));
             text(content, tr("Target frame rate", "Khung hình mục tiêu"), 14, MUTED, false);
             Spinner target = new Spinner(this);
             ArrayAdapter<String> adapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_item,
-                    new String[]{"60 FPS", "90 FPS", "120 FPS"});
+                    new String[]{"60 FPS", "90 FPS", "120 FPS", "144 FPS"});
             adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
             target.setAdapter(adapter);
             int value = current.optInt("target_fps", 120);
-            target.setSelection(value == 60 ? 0 : value == 90 ? 1 : 2);
+            target.setSelection(fpsIndex(value));
             target.setContentDescription(tr("Target frame rate", "Khung hình mục tiêu"));
             content.addView(target, new LinearLayout.LayoutParams(-1, dp(56)));
             android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
@@ -617,7 +637,8 @@ public final class MainActivity extends Activity {
             dialog.setOnShowListener(ignored -> dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 try {
                     saveProfile(pkg, new JSONObject().put("memc", memc.isChecked()).put("vsr", vsr.isChecked())
-                            .put("target_fps", new int[]{60, 90, 120}[target.getSelectedItemPosition()]));
+                            .put("display", display.isChecked()).put("tools", tools.isChecked())
+                            .put("target_fps", FPS_OPTIONS[target.getSelectedItemPosition()]));
                     dialog.dismiss();
                 } catch (JSONException | RuntimeException error) {
                     showError(tr("Could not save profile: ", "Không lưu được profile: ") + error.getMessage());

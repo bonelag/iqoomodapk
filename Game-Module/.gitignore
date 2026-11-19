@@ -17,3 +17,8 @@ __pycache__/
 *.pyc
 z10x
 z9turbo
+
+# Local captures, IDE settings, and agent notes
+/vgu-resources/
+/.vscode/
+/MEMORY.md

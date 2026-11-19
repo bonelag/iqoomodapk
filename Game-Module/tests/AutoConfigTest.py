@@ -68,10 +68,41 @@ assert 'buildNavigation()' in ui and 'buildApps()' in ui and 'buildSettings()' i
 assert '"profiles"' in store and 'captureDefaults' in store
 assert '"com.vivo.gamecube".equals(lp.packageName) || "com.vivo.gamewatch".equals(lp.packageName)' in hooks
 assert '"com.vivo.gamecube:daemon".equals(process)' in hooks
+assert 'appSession.daemonHooks()' in hooks and '"com.vivo.permissionmanager"' in hooks
+assert '"com.vivo.gameassistant.changevoice.ChangeVoiceHomeView"' in hooks
+assert '"c9.i"' in hooks and '"showSensorUseDialogForPackageName"' in hooks
+assert '"com.vivo.gameassistant.m0"' in hooks and '" VOICE_SENSOR_BLOCKED sensor="' in hooks
+voice = hooks[hooks.index('private void voiceHooks()'):hooks.index('private void guardVoice(')]
+assert 'Boolean.TRUE.equals(p.getResult())' not in voice
+assert '"c9.i$d"' in hooks and '"c9.i$l"' in hooks and '"c9.m"' in hooks
+assert 'runOnThrowable || !p.hasThrowable()' in hooks
+guard = hooks[hooks.index('private void guardVoice('):hooks.index('private void traceVoiceCollapse(')]
+assert 'hookAlways(' in guard and 'hook(' not in guard
+vctx = hooks[hooks.index('private Context voiceContext('):hooks.index('private void ensureVoiceDir(')]
+assert 'if (obj instanceof Context) return (Context)obj;' in vctx
+assert 'MediaRecorder.AudioSource.MIC' in hooks
+assert '!(firstErr instanceof SecurityException)' in hooks
+assert 'releaseRecorder(' in hooks
+assert '"c9.i$b"' in hooks and '"c9.i$a"' in hooks and '"com.vivo.gameassistant.homegui.sideslide.controlcenter.switches.view.EdgeSlideLayout"' in hooks
 # The bridge must register in every GameCube process, including the always-on :daemon.
 assert 'startsWith("com.vivo.gamecube")' in runtime
 home = ui[ui.index('if (tab == 0)'):ui.index('} else if (tab == 1)')]
 assert home.index('info(device, "GameWatch"') < home.index('toggle(master, "enabled"')
 settings = ui[ui.index('private void buildSettings()'):ui.index('@Override', ui.index('private void buildSettings()'))]
 assert 'toggle(master, "enabled"' not in settings
+assert 'entry.optBoolean("display", next.display)' in runtime
+assert 'entry.optBoolean("tools", next.tools)' in runtime
+assert '"72 → 144 FPS"' in ui and '"144 FPS"' in ui
+assert 'request[3] == 72' in hooks
+assert '"com.vivo.gameassistant.homegui.sideslide.panels.performance.refreshrate.RefreshRateView"' in hooks
+assert 'hook("e0.b", "J"' in hooks
+assert '"com.vivo.common.gamemanipulation.a"' in hooks
+assert '"com.vivo.gameassistant.gamemanipulation.e"' in hooks
+assert '"com.vivo.gameassistant.gamemanipulation.widget.GameManipulationView"' in hooks
+assert 'hook(vsyncImd, "v"' in hooks and '"0x82f|0x82f"' in hooks
+assert '"isGameGryoPromotionWhiteList"' in hooks and '"isDownLatencyGame"' in hooks
+assert '"b6.n"' in hooks and '"com.originui.widget.dialog.a"' in hooks
+assert '"com.originui.widget.dialog.e"' in hooks and '"com.originui.core.utils.w"' in hooks
+assert '"Vigour_VDialog_Alert"' in hooks and 'showFallbackVoiceConfirmDialog' in hooks
+assert '"game_confirm_record_title"' in hooks and '"record_voice"' in hooks
 print('AutoConfigTest: source contract passed (not runtime delivery)')

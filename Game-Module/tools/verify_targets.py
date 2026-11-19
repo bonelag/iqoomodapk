@@ -82,13 +82,23 @@ class Artifact:
                     self.methods.update(d.methods); self.fields.update(d.fields); self.supers.update(d.supers)
 
 def main():
+    default_apks = ROOT/'vgu-resources/apk' if (ROOT/'vgu-resources/apk').exists() else ROOT.parent/'investigation_game_20261021/apks'
+    default_services = ROOT/'vgu-resources/framework/vivo-services.jar' if (ROOT/'vgu-resources/framework/vivo-services.jar').exists() else ROOT/'research/vivo-services.jar'
+    default_vivo_fw = ROOT/'vgu-resources/framework/vivo-framework.jar' if (ROOT/'vgu-resources/framework/vivo-framework.jar').exists() else ROOT/'research/vivo-framework.jar'
+    default_aosp_fw = ROOT/'vgu-resources/framework/framework.jar' if (ROOT/'vgu-resources/framework/framework.jar').exists() else None
     parser = argparse.ArgumentParser()
-    parser.add_argument('--apks', type=Path, default=ROOT.parent/'investigation_game_20261021/apks')
-    parser.add_argument('--services', type=Path, default=ROOT/'research/vivo-services.jar')
+    parser.add_argument('--apks', type=Path, default=default_apks)
+    parser.add_argument('--services', type=Path, default=default_services)
+    parser.add_argument('--vivo-framework', type=Path, default=default_vivo_fw)
+    parser.add_argument('--framework', type=Path, default=default_aosp_fw)
     args = parser.parse_args()
     cube = Artifact(args.apks/'com.vivo.gamecube/base.apk')
-    watch = Artifact(args.apks/'com.vivo.gamewatch/GameWatch.apk')
+    watch_apk = args.apks/'com.vivo.gamewatch/GameWatch.apk'
+    if not watch_apk.exists(): watch_apk = args.apks/'com.vivo.gamewatch/split-1.apk'
+    watch = Artifact(watch_apk)
     framework = Artifact(args.services)
+    vivo_fw = Artifact(args.vivo_framework)
+    aosp_fw = Artifact(args.framework) if args.framework and args.framework.exists() else None
     checks = []
     def method(artifact, cls, name, proto, static=None):
         key = (descriptor(cls), name, proto)
@@ -167,8 +177,95 @@ def main():
     method(cube,'n8.e','<init>','('+S*3+'IIIIIDDDDIIII'+S+')V')
     method(cube,'n8.e','p','()'+S)
     for name in ['h','i']: field(cube,'com.vivo.gameassistant.AssistantUIService',name,'Ljava/util/List;',True)
-    for cls in [F,Q,I]: checks.append({'kind':'enum','class':cls,'passed':cube.supers.get(cls)=='Ljava/lang/Enum;'})
+    rr = 'com.vivo.gameassistant.homegui.sideslide.panels.performance.refreshrate.RefreshRateView'
+    method(cube,rr,'d','()V')
+    field(cube,rr,'c','Ljava/util/HashMap;')
+    field(cube,rr,'d','[Ljava/lang/String;')
+    field(cube,rr,'i','Z')
+    for name in ['O','X0','E1','G1','t1','c0']: method(cube,'com.vivo.common.a',name,'()Z')
+    method(cube,'com.vivo.common.a','C1','('+C+')Z')
+    method(cube,'com.vivo.common.gamemanipulation.a','a','()[Ljava/lang/String;',True)
+    method(cube,'com.vivo.common.gamemanipulation.a','b','('+S+')Z',True)
+    method(cube,'com.vivo.common.utils.l','E2','()Z',True)
+    method(cube,'com.vivo.common.utils.l','N0','()Ljava/util/List;',True)
+    method(cube,'com.vivo.gameassistant.gamemanipulation.e','h','('+S+')Z')
+    manip_view = 'com.vivo.gameassistant.gamemanipulation.widget.GameManipulationView'
+    method(cube,manip_view,'getTabData','()Ljava/util/List;')
+    field(cube,manip_view,'a',C)
+    field(cube,manip_view,'d',descriptor('com.vivo.gameassistant.gamemanipulation.widget.TouchAdjustmentView'))
+    field(cube,manip_view,'h',S)
+    tab_item = 'com.vivo.gameassistant.gamemanipulation.widget.e'
+    method(cube,tab_item,'<init>','('+S+'I)V')
+    method(cube,tab_item,'b','()I')
+    touch_adj = 'com.vivo.gameassistant.gamemanipulation.widget.TouchAdjustmentView'
+    method(cube,touch_adj,'n','(I)Z')
+    field(cube,touch_adj,'H',descriptor('com.vivo.common.gamemanipulation.bean.GameManipulationBean'))
+    method(cube,'com.vivo.common.gamemanipulation.bean.GameManipulationBean','isCDMType','()Z')
+    base_frag = 'com.vivo.gamecube.bussiness.manipulation.BaseViewPageFragment'
+    field(cube,base_frag,'a',C)
+    method(cube,base_frag,'h','(Ljava/util/List;)Ljava/util/List;')
+    method(cube,'com.vivo.gamecube.bussiness.manipulation.SuperTouchFragment','l','()Lio/reactivex/k;')
+    method(cube,'com.vivo.gamecube.bussiness.manipulation.TouchAdjustmentFragment','m','(Ljava/util/List;Ljava/util/List;)Ljava/util/List;')
+    gm_item = 'com.vivo.gamecube.entity.GameManipulationSupportItem'
+    method(cube,gm_item,'<init>','()V')
+    method(cube,gm_item,'V','('+S+')V')
+    sg_item = 'com.vivo.common.supportlist.pojo.SupportGameItem'
+    for name in ['A','D']: method(cube,sg_item,name,'()'+S)
+    for name in ['F','G']: method(cube,sg_item,name,'()Z')
+    method(cube,sg_item,'z','()Landroid/graphics/Bitmap;')
+    for name in ['O','R']: method(cube,sg_item,name,'('+S+')V')
+    for name in ['K','Q']: method(cube,sg_item,name,'(Z)V')
+    method(cube,sg_item,'M','(Landroid/graphics/Bitmap;)V')
+    method(cube,'v9.d','i','('+S+')[I')
+    field(cube,'y7.a','w','[I',True)
+    sampling = 'com.vivo.gameassistant.homegui.sideslide.panels.performance.samplingrate.e'
+    for name in ['e','a']: method(cube,sampling,name,'('+S+')Z')
+    method(cube,sampling,'c','('+S+')I')
+    field(cube,sampling,'d','Ljava/util/HashMap;')
+    method(cube,'com.vivo.common.utils.o','j','()'+S,True)
+    for name in ['b','d','e']: method(cube,'com.vivo.gameassistant.electronic.a',name,'()Z')
+    method(cube,'com.vivo.gameassistant.utils.a','c','()Lcom/vivo/gameassistant/utils/a;',True)
+    method(cube,'com.vivo.gameassistant.utils.a','b','('+S+')I')
+    method(cube,'com.vivo.gameassistant.gamecustomsound.e','a','('+S+')Lcom/vivo/gameassistant/gamecustomsound/d;',True)
+    D = descriptor('com.vivo.gameassistant.gamecustomsound.GameSoundDomesticGame')
+    method(cube,'com.vivo.gameassistant.gamecustomsound.GameSoundDomesticGame','values','()['+D,True)
+    for cls in [F,Q,I,D]: checks.append({'kind':'enum','class':cls,'passed':cube.supers.get(cls)=='Ljava/lang/Enum;'})
+    method(cube,'com.vivo.gamedaemon.f','M0','('+S+')V')
+    field(cube,'com.vivo.gamedaemon.h0','l','Ljava/util/List;',True)
+    method(cube,'c9.i','<init>','('+C+'Lc9/l;'+S+')V')
+    field(cube,'c9.i','e',S)
+    field(cube,'c9.i','r',C)
+    field(cube,'c9.i','p','I')
+    method(cube,'c9.i','O','()V')
+    method(cube,'c9.i$e','a','(Ljava/lang/Throwable;)V')
+    field(cube,'c9.i$e','a','Lc9/i;')
+    vh = 'com.vivo.gameassistant.changevoice.ChangeVoiceHomeView'
+    method(cube,vh,'m','()Z')
+    method(cube,vh,'w','(I)Z')
+    method(cube,vh,'onClick','(Landroid/view/View;)V')
+    field(cube,vh,'e',C)
+    field(cube,vh,'s','Ljava/lang/Boolean;')
+    if aosp_fw is not None:
+        spm = 'android.hardware.SensorPrivacyManager'
+        method(aosp_fw,spm,'showSensorUseDialog','(I)V')
+        method(aosp_fw,spm,'showSensorUseDialogForPackageName','(I'+S+')V')
     method(watch,'e0.a','o','(I[I)I')
+    method(watch,'e0.b','J','('+S+'I)Z',True)
+    method(watch,'e0.b','O','(I)Z',True)
+    method(watch,'e0.v','h','('+S+S+')V',True)
+    method(watch,'e0.v','n','()Ljava/lang/Object;')
+    method(watch,'e0.v','p','('+S+')Z')
+    method(watch,'e0.v','v','('+S+')Z')
+    for name in ['y','z']: method(watch,'e0.v',name,'(Z)'+S)
+    field(watch,'e0.v','c','Z')
+    method(watch,'s0.a','f','()V')
+    field(watch,'s0.a','b',S)
+    field(watch,'s0.a','g','Ljava/util/HashSet;')
+    method(vivo_fw,'com.vivo.sensor.brightness.info.AutoList','isGameGryoPromotionWhiteList','('+S+')Z')
+    ts_service = 'com.vivo.services.touchscreen.TouchScreenService'
+    method(framework,ts_service,'isDownLatencyGame','('+S+')V')
+    field(framework,ts_service,'mDownLatencyGameName','[Ljava/lang/String;',True)
+    field(framework,ts_service,'mreduceBufTxActDown','Z',True)
     service = 'com.vivo.services.game.GameManagerService'
     method(framework,service,'systemReady','()V')
     field(framework,service,'mContext',C,False)
@@ -198,8 +295,55 @@ def main():
     method(framework,memc+'MEMCConfigParser','getMEMCFpsForPackage','('+S+'IIDZ)Lcom/vivo/services/game/memc/MEMCConfigParser$MEMCFps;',True)
     method(framework,memc+'MEMCConfigParser$MEMCFps','<init>','(II)V')
     field(framework,memc+'MEMCConfigParser','MEMC_PACKAGE_FPS_CONFIGS','Ljava/util/HashMap;',True)
+    # 0.2.3 voice preview native toast, crash guards, and collapse diagnostics
+    method(cube,'com.vivo.gameassistant.m0','b','()Lcom/vivo/gameassistant/m0;',True)
+    method(cube,'com.vivo.gameassistant.m0','g','('+S+')V')
+    field(cube,'com.vivo.gameassistant.m0','a',C)
+    method(cube,'c9.i','L','('+C+'Z)V')
+    method(cube,'c9.i','f','()V')
+    method(cube,'c9.i','a','()I')
+    method(cube,'c9.i$f','a','(Lio/reactivex/m;)V')
+    method(cube,'c9.i$d','accept','(Ljava/lang/Object;)V')
+    method(cube,'c9.i$l','handleMessage','(Landroid/os/Message;)V')
+    field(cube,'c9.i$l','b',descriptor('c9.i'))
+    method(cube,'c9.m','e','(Landroid/view/ViewGroup;Landroid/view/ViewGroup$LayoutParams;)V')
+    field(cube,'c9.m','a',C)
+    vh = 'com.vivo.gameassistant.changevoice.ChangeVoiceHomeView'
+    for name in ['o','p','u','d','s']: method(cube,vh,name,'()V')
+    method(cube,vh,'b','(I)V')
+    field(cube,vh,'d',descriptor('com.originui.widget.button.VButton'))
+    field(cube,vh,'f',descriptor('c9.k'))
+    method(cube,'com.vivo.gameassistant.homegui.sideslide.controlcenter.switches.view.NewEdgeGameModeView','L','()V')
+    method(cube,'com.vivo.gameassistant.homegui.sideslide.controlcenter.switches.view.EdgeSlideLayout','z','()V')
+    method(cube,'ha.e','Q','()V')
+    method(cube,'com.vivo.gameassistant.o','O','(I'+S+S+')V')
+    method(cube,'com.vivo.gameassistant.o','P','(I'+S+S+')V')
+    method(cube,'com.vivo.gameassistant.y','u','()V')
+    # 0.2.4 voice preview MediaRecorder recovery/fallback, playback observability, and Context fallback
+    field(cube,'c9.i','d','Landroid/os/Handler;')
+    field(cube,'c9.i','j','Landroid/media/MediaRecorder;')
+    field(cube,'c9.i','m',S)
+    method(cube,'c9.i','P','(I)V')
+    method(cube,'c9.i$a','a','(Ljava/lang/Throwable;)V')
+    field(cube,'c9.i$a','a','Lc9/i;')
+    method(cube,'c9.i$b','a','(Lio/reactivex/m;)V')
+    field(cube,'c9.i$b','b','Lc9/i;')
+    method(cube,'io.reactivex.d','onNext','(Ljava/lang/Object;)V')
+    method(cube,'io.reactivex.d','onComplete','()V')
+    field(cube,'com.vivo.gameassistant.AssistantUIService','f',C,True)
+    # 0.2.5 OriginUI VDialog CN/EX theme fix and voice confirm dialog fallback
+    method(cube,'b6.n','s','()Z',True)
+    method(cube,'b6.n','l','()Z',True)
+    method(cube,'com.originui.core.utils.w','u','()Z',True)
+    method(cube,'com.originui.widget.dialog.a','e','('+C+')I',True)
+    method(cube,'com.originui.widget.dialog.e','C','()I')
+    field(cube,'com.originui.widget.dialog.R$style','Vigour_VDialog_Alert','I',True)
+    method(cube,'com.vivo.gameassistant.utils.f0','k1','('+C+S+'I'+S+')Z',True)
+    method(cube,vh,'v','()V')
+    method(cube,vh,'t','()V')
+    artifacts = [a for a in [cube,watch,framework,vivo_fw,aosp_fw] if a is not None]
     result = {'checks':checks, 'passed':sum(c['passed'] for c in checks), 'total':len(checks),
-              'artifacts':[{'path':str(a.path),'sha256':a.sha} for a in [cube,watch,framework]],
+              'artifacts':[{'path':str(a.path),'sha256':a.sha} for a in artifacts],
               'scope':'Declared DEX method/field signatures and enum parents. Not runtime hook execution.'}
     output = ROOT/'dist/target-verification.json'
     output.parent.mkdir(exist_ok=True)

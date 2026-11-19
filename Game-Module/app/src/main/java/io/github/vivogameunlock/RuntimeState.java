@@ -34,7 +34,7 @@ final class RuntimeState {
     private SharedPreferences cache;
 
     static Policy closed() {
-        return new Policy(false, false, false, 120, Collections.<String>emptySet());
+        return new Policy(false, false, false, false, false, 120, Collections.<String>emptySet());
     }
     Policy policy() { return policy; }
     Policy policy(String pkg) {
@@ -43,12 +43,17 @@ final class RuntimeState {
     }
     String packages() { return packageList; }
     String packages(String feature) {
+        return android.text.TextUtils.join(";", packageList(feature));
+    }
+    java.util.List<String> packageList(String feature) {
         java.util.List<String> selected = new java.util.ArrayList<>();
         for (String pkg : policy.packages()) {
             Policy p = policy(pkg);
-            if ("memc".equals(feature) ? p.memc : p.vsr) selected.add(pkg);
+            boolean on = "memc".equals(feature) ? p.memc : "vsr".equals(feature) ? p.vsr
+                    : "display".equals(feature) ? p.display : "tools".equals(feature) && p.tools;
+            if (on) selected.add(pkg);
         }
-        return android.text.TextUtils.join(";", selected);
+        return selected;
     }
 
     synchronized void start(Context context) {
@@ -243,11 +248,15 @@ final class RuntimeState {
     private void apply(Context ctx, Bundle b) {
         if (lastGameScan == 0 || SystemClock.elapsedRealtime() - lastGameScan > 10000) scanGames(ctx);
         Policy next = new Policy(b.getBoolean("enabled", true), b.getBoolean("memc", true),
-                b.getBoolean("vsr", true), b.getInt("target_fps", 120), games);
+                b.getBoolean("vsr", true), b.getBoolean("display", true), b.getBoolean("tools", true),
+                b.getInt("target_fps", 120), games);
         java.util.List<String> names = new java.util.ArrayList<>(next.packages());
         Collections.sort(names);
         String joined = android.text.TextUtils.join(";", names);
-        boolean changed = !joined.equals(packageList) || policy.enabled != next.enabled;
+        boolean changed = !joined.equals(packageList) || policy.enabled != next.enabled
+                || policy.memc != next.memc || policy.vsr != next.vsr
+                || policy.display != next.display || policy.tools != next.tools
+                || policy.targetFps != next.targetFps;
         java.util.Map<String, Policy> overrides = new java.util.HashMap<>();
         try {
             org.json.JSONObject json = new org.json.JSONObject(b.getString("profiles", "{}"));
@@ -255,6 +264,7 @@ final class RuntimeState {
                 org.json.JSONObject entry = json.optJSONObject(pkg);
                 if (entry != null) overrides.put(pkg, new Policy(next.enabled,
                         entry.optBoolean("memc", next.memc), entry.optBoolean("vsr", next.vsr),
+                        entry.optBoolean("display", next.display), entry.optBoolean("tools", next.tools),
                         entry.optInt("target_fps", next.targetFps), games));
             }
         } catch (org.json.JSONException invalid) { GameUnlock.log("PROFILE_PARSE_ERROR " + invalid); }

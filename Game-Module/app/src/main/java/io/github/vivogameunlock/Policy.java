@@ -8,15 +8,23 @@ import java.util.Set;
 public final class Policy {
     public static final String MODULE = "io.github.vivogameunlock";
     public static final int GPU_ROUTE = 3;
-    public final boolean enabled, memc, vsr;
+    public final boolean enabled, memc, vsr, display, tools;
     public final int targetFps;
     private final Set<String> games;
 
     /** games = packages the user enabled in GameCube "Supported games". Nothing else is ever admitted. */
     public Policy(boolean enabled, boolean memc, boolean vsr, int targetFps, Set<String> games) {
+        this(enabled, memc, vsr, false, false, targetFps, games);
+    }
+
+    public Policy(boolean enabled, boolean memc, boolean vsr, boolean display, boolean tools,
+            int targetFps, Set<String> games) {
         this.enabled = enabled;
-        this.memc = memc; this.vsr = vsr;
-        this.targetFps = targetFps == 60 || targetFps == 90 || targetFps == 120 ? targetFps : 120;
+        this.memc = memc;
+        this.vsr = vsr;
+        this.display = display;
+        this.tools = tools;
+        this.targetFps = targetFps == 60 || targetFps == 90 || targetFps == 120 || targetFps == 144 ? targetFps : 120;
         this.games = Collections.unmodifiableSet(new HashSet<>(games));
     }
 
@@ -40,10 +48,18 @@ public final class Policy {
                 || name.equals("OPTIMIZE_POWER") || name.equals("BOOST_FRAME_V3")
                 || name.equals("OPTIMIZE_POWER_V3")) return memc;
         if (name.equals("SUPER_RESOLUTION") || name.equals("SUPER_HD_ENGINE")) return vsr;
+        if (name.equals("GAME_FILTER_ORG_PIC_MODE")) return display;
+        if (name.equals("COMPETITION_MODE") || name.equals("CHANGE_VOICE")
+                || name.equals("GAME_CUSTOM_SOUND_FOR_VERSION_1")
+                || name.equals("GAME_CUSTOM_SOUND_FOR_VERSION_2")
+                || name.equals("GAME_MANIPULATION_TOUCH")
+                || name.equals("GAME_MANIPULATION_GYROSCOPE")) return tools;
         // Expose only a coherent pair for generic V3 profiles, not every OEM mode.
         if (name.equals("BOOST_FRAME_V3_30_60")) return memc && targetFps == 60;
         if (name.equals("BOOST_FRAME_V3_60_45_90")) return memc && targetFps == 90;
         if (name.equals("BOOST_FRAME_V3_60_120")) return memc && targetFps == 120;
+        if (name.equals("BOOST_FRAME_V3_60_48_144") || name.equals("BOOST_FRAME_V3_90_72_144"))
+            return memc && targetFps == 144;
         if (name.equals("OPTIMIZE_POWER_V3_60_30_60")) return memc;
         return false;
     }

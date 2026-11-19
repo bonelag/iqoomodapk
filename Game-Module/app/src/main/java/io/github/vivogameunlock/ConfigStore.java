@@ -6,7 +6,7 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 
 final class ConfigStore {
-    static final String[] FLAGS = {"enabled", "memc", "vsr"};
+    static final String[] FLAGS = {"enabled", "memc", "vsr", "display", "tools"};
     private ConfigStore() { }
     static synchronized SharedPreferences preferences(Context ctx) {
         Context storage = ctx.createDeviceProtectedStorageContext();
@@ -50,6 +50,8 @@ final class ConfigStore {
                 org.json.JSONObject profile = new org.json.JSONObject();
                 profile.put("memc", prefs.getBoolean("memc", true));
                 profile.put("vsr", prefs.getBoolean("vsr", true));
+                profile.put("display", prefs.getBoolean("display", true));
+                profile.put("tools", prefs.getBoolean("tools", true));
                 profile.put("target_fps", prefs.getInt("target_fps", 120));
                 profiles.put(pkg, profile);
                 changed = true;

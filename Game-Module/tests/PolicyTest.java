@@ -28,6 +28,18 @@ public final class PolicyTest {
         check(!p.feature("BOOST_FRAME_V3_30_120"), "do not expose incompatible pair");
         check(config(true, true, true, 60).feature("BOOST_FRAME_V3_30_60"), "60 FPS mode");
         check(config(true, true, true, 90).feature("BOOST_FRAME_V3_60_45_90"), "90 FPS mode");
+        Policy full144 = new Policy(true, true, true, true, true, 144, GAMES);
+        check(full144.targetFps == 144, "144 FPS target accepted");
+        check(full144.feature("BOOST_FRAME_V3_60_48_144"), "144 FPS 60->144 mode");
+        check(full144.feature("BOOST_FRAME_V3_90_72_144"), "144 FPS 90->144 mode");
+        check(!full144.feature("BOOST_FRAME_V3_60_120"), "144 FPS excludes 120-only mode");
+        check(full144.feature("GAME_FILTER_ORG_PIC_MODE"), "display unlock enables PQ enhance");
+        check(full144.feature("COMPETITION_MODE"), "tools unlock enables competition mode");
+        check(full144.feature("CHANGE_VOICE"), "tools unlock enables AI voice changer");
+        check(full144.feature("GAME_CUSTOM_SOUND_FOR_VERSION_2"), "tools unlock enables sound EQ/enhance");
+        check(full144.feature("GAME_MANIPULATION_TOUCH") && full144.feature("GAME_MANIPULATION_GYROSCOPE"), "tools unlock enables touch/gyro tuning");
+        check(!full144.feature("GAME_FILTER_HIGH_FPS_LIMIT") && !full144.feature("GAME_FILTER_PLANB_BLACK_LIST"), "filter blacklists stay false");
+        check(!full144.feature("DISPLAY_SETTINGS") && !full144.feature("SUPER_TOUCH") && !full144.feature("GAME_WATCH_HOOK") && !full144.feature("DOUBLE_PLAY"), "unsafe/dead backends stay false");
         check(!config(true, false, true, 120).feature("FRAME_INTERPOLATION"), "MEMC disabled");
         check(!config(true, true, false, 120).feature("SUPER_RESOLUTION"), "VSR disabled");
         check(!p.feature("COMPETITION_MODE"), "unrelated OEM feature unchanged");

@@ -81,7 +81,9 @@ def main():
     run([bt/'zipalign.exe', '-c', '4', apk])
     run([sys.executable, ROOT/'tools/verify_apk.py', apk])
     target_report = None
-    if (ROOT/'research/vivo-services.jar').exists() and (ROOT.parent/'investigation_game_20261021/apks/com.vivo.gamecube/base.apk').exists():
+    has_legacy_targets = (ROOT/'research/vivo-services.jar').exists() and (ROOT.parent/'investigation_game_20261021/apks/com.vivo.gamecube/base.apk').exists()
+    has_vgu_targets = (ROOT/'vgu-resources/framework/vivo-services.jar').exists() and (ROOT/'vgu-resources/apk/com.vivo.gamecube/base.apk').exists()
+    if has_legacy_targets or has_vgu_targets:
         run([sys.executable, ROOT/'tools/verify_targets.py'])
         target_report = 'target-verification.json'
     sha = hashlib.sha256(apk.read_bytes()).hexdigest()

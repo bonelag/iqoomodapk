@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.vivogameunlock" android:versionCode="7" android:versionName="0.1.6">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.github.vivogameunlock" android:versionCode="13" android:versionName="0.2.5">
     <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="35" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <permission android:name="io.github.vivogameunlock.permission.CONFIG" android:protectionLevel="signature" />
     <uses-permission android:name="io.github.vivogameunlock.permission.CONFIG" />
     <application android:label="Cube Unlocker" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:allowBackup="false" android:supportsRtl="true" android:directBootAware="false">
         <meta-data android:name="xposedmodule" android:value="true" />
-        <meta-data android:name="xposeddescription" android:value="PD2507: mở MEMC/VSR cho game ngoài whitelist. Giữ kiểm tra phần cứng và nhiệt độ." />
+        <meta-data android:name="xposeddescription" android:value="PD2507 (V2507A): mở MEMC 144 FPS, VSR, 90/144Hz thực, bộ lọc Q2, Cảm ứng siêu nhạy (VsyncImd), Siêu Gyro &amp; nhạy vuốt/joystick." />
         <meta-data android:name="xposedminversion" android:value="82" />
         <meta-data android:name="xposedscope" android:resource="@array/xposed_scope" />
         <activity android:name=".MainActivity" android:exported="true">

@@ -1,5 +1,8 @@
 # Build output and local-only state (signing key, Ghidra caches)
 /build/
+/app/build/
+/.gradle/
+/local.properties
 /build-output.log
 /.local/
 *.idsig

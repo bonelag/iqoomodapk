@@ -6,8 +6,9 @@ import android.content.SharedPreferences;
 import android.os.Bundle;
 
 final class ConfigStore {
-    static final String[] FLAGS = {"enabled", "memc", "vsr", "display", "tools"};
+    static final String[] FLAGS = {"enabled", "memc", "vsr", "display", "tools", "gpu_control", "monster_plus"};
     private ConfigStore() { }
+
     static synchronized SharedPreferences preferences(Context ctx) {
         Context storage = ctx.createDeviceProtectedStorageContext();
         SharedPreferences p = storage.getSharedPreferences("config", 0);
@@ -21,23 +22,39 @@ final class ConfigStore {
         }
         return p;
     }
+
     static Bundle read(Context ctx) { return read(preferences(ctx)); }
+
     static Bundle read(SharedPreferences p) {
         Bundle b = new Bundle();
         b.putInt("protocol", 1);
         for (String key : FLAGS) b.putBoolean(key, p.getBoolean(key, true));
+        b.putBoolean("bypass_device", p.getBoolean("bypass_device", true));
+        b.putBoolean("hide_game_center", p.getBoolean("hide_game_center", true));
+        b.putInt("fps_counter_mode", Policy.normalizeFpsCounterMode(p.getInt("fps_counter_mode", 0)));
+        b.putInt("rrm_global_hz", Policy.normalizeRefreshHz(p.getInt("rrm_global_hz", 0)));
+        b.putInt("rrm_priority", Policy.normalizePriority(p.getInt("rrm_priority", 8)));
         b.putInt("target_fps", p.getInt("target_fps", 120));
         b.putLong("revision", p.getLong("revision", 0));
         b.putString("profiles", ConfigContract.limited(p.getString("profiles", "{}")));
+        b.putString("appearance", ConfigContract.limited(p.getString("appearance", "{}")));
         return b;
     }
+
     static void write(SharedPreferences p, Bundle b) {
         SharedPreferences.Editor e = p.edit().putBoolean("received", true);
         for (String key : FLAGS) e.putBoolean(key, b.getBoolean(key, true));
+        e.putBoolean("bypass_device", b.getBoolean("bypass_device", true));
+        e.putBoolean("hide_game_center", b.getBoolean("hide_game_center", true));
+        e.putInt("fps_counter_mode", Policy.normalizeFpsCounterMode(b.getInt("fps_counter_mode", 0)));
+        e.putInt("rrm_global_hz", Policy.normalizeRefreshHz(b.getInt("rrm_global_hz", 0)));
+        e.putInt("rrm_priority", Policy.normalizePriority(b.getInt("rrm_priority", 8)));
         e.putString("profiles", ConfigContract.limited(b.getString("profiles", "{}")));
+        e.putString("appearance", ConfigContract.limited(b.getString("appearance", "{}")));
         e.putInt("target_fps", b.getInt("target_fps", 120))
                 .putLong("revision", b.getLong("revision", 0)).apply();
     }
+
     static void captureDefaults(Context ctx, String games) {
         SharedPreferences prefs;
         try { prefs = preferences(ctx); }
@@ -52,7 +69,10 @@ final class ConfigStore {
                 profile.put("vsr", prefs.getBoolean("vsr", true));
                 profile.put("display", prefs.getBoolean("display", true));
                 profile.put("tools", prefs.getBoolean("tools", true));
+                profile.put("gpu_control", prefs.getBoolean("gpu_control", true));
+                profile.put("monster_plus", prefs.getBoolean("monster_plus", true));
                 profile.put("target_fps", prefs.getInt("target_fps", 120));
+                profile.put("refresh_hz", 0);
                 profiles.put(pkg, profile);
                 changed = true;
             }
@@ -66,11 +86,22 @@ final class ConfigStore {
         // A user UI change only writes this module's own preferences and sends configuration.
         SharedPreferences p = preferences(ctx);
         p.edit().putLong("revision", Math.max(System.currentTimeMillis(), p.getLong("revision", 0) + 1)).apply();
-        for (String pkg : ConfigContract.TARGETS) send(ctx, pkg);
+        for (String pkg : ConfigContract.TARGETS) send(ctx, pkg, true);
     }
+
+    static void ping(Context ctx) {
+        for (String pkg : ConfigContract.TARGETS) send(ctx, pkg, true);
+    }
+
     static void send(Context ctx, String pkg) {
+        send(ctx, pkg, false);
+    }
+
+    static void send(Context ctx, String pkg, boolean ping) {
         if (!ConfigContract.targetAllowed(pkg)) return;
-        ctx.sendBroadcast(new Intent(ConfigContract.ACTION).setPackage(pkg).putExtras(read(ctx))
+        Bundle extras = read(ctx);
+        if (ping) extras.putBoolean("ping", true);
+        ctx.sendBroadcast(new Intent(ConfigContract.ACTION).setPackage(pkg).putExtras(extras)
                 .addFlags(Intent.FLAG_RECEIVER_FOREGROUND));
     }
 }

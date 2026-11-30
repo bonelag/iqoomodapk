@@ -18,6 +18,7 @@ import android.os.SystemClock;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
 
 /** Provider and package-manager work happens only on a dedicated background thread. */
 final class RuntimeState {
@@ -26,7 +27,18 @@ final class RuntimeState {
     private volatile Policy policy = closed();
     private volatile String packageList = "";
     private volatile java.util.Map<String, Policy> profiles = Collections.emptyMap();
+    private volatile boolean bypassDevice = true;
+    private volatile boolean hideGameCenter = true;
+    private volatile int fpsCounterMode = 0;
+    private volatile int rrmGlobalHz = 0;
+    private volatile int rrmPriority = 8;
+    private volatile String appearanceJson = "{}";
+    private volatile String displayChip = "";
+    private volatile String dexStatus = "";
+    private volatile long revision = 0;
     private volatile boolean started;
+    private volatile Context appContext;
+    private final CopyOnWriteArraySet<Runnable> listeners = new CopyOnWriteArraySet<>();
     private Set<String> games = Collections.emptySet();
     private long lastGameScan;
     private boolean unavailableLogged;
@@ -34,13 +46,58 @@ final class RuntimeState {
     private SharedPreferences cache;
 
     static Policy closed() {
-        return new Policy(false, false, false, false, false, 120, Collections.<String>emptySet());
+        return new Policy(false, false, false, false, false, false, false, 120, 0, Collections.<String>emptySet());
     }
+
     Policy policy() { return policy; }
+
     Policy policy(String pkg) {
         Policy selected = pkg == null ? null : profiles.get(pkg);
         return selected == null ? policy : selected;
     }
+
+    boolean bypassDevice() { return bypassDevice; }
+    boolean hideGameCenter() { return policy.enabled && hideGameCenter; }
+    int fpsCounterMode() { return policy.enabled ? fpsCounterMode : 0; }
+    int rrmGlobalHz() { return policy.enabled ? rrmGlobalHz : 0; }
+    int rrmPriority() { return rrmPriority; }
+    String appearanceJson() { return policy.enabled ? appearanceJson : "{}"; }
+    long revision() { return revision; }
+    Context appContext() { return appContext; }
+
+    int effectiveRefreshHz(String pkg) {
+        if (!policy.enabled) return 0;
+        if (pkg != null) {
+            Policy p = profiles.get(pkg);
+            if (p != null && p.refreshHz > 0) return p.refreshHz;
+        }
+        return rrmGlobalHz;
+    }
+
+    boolean hasAnyRrmRule() {
+        if (!policy.enabled) return false;
+        if (rrmGlobalHz > 0) return true;
+        for (Policy p : profiles.values()) {
+            if (p.refreshHz > 0) return true;
+        }
+        return false;
+    }
+
+    void setDiagnosticsInfo(String chip, String status) {
+        if (chip != null) this.displayChip = chip;
+        if (status != null) this.dexStatus = status;
+    }
+
+    void addChangeListener(Runnable listener) {
+        if (listener != null) listeners.add(listener);
+    }
+
+    private void notifyListeners() {
+        for (Runnable r : listeners) {
+            try { r.run(); } catch (Throwable ignored) { }
+        }
+    }
+
     String packages() { return packageList; }
     String packages(String feature) {
         return android.text.TextUtils.join(";", packageList(feature));
@@ -50,7 +107,10 @@ final class RuntimeState {
         for (String pkg : policy.packages()) {
             Policy p = policy(pkg);
             boolean on = "memc".equals(feature) ? p.memc : "vsr".equals(feature) ? p.vsr
-                    : "display".equals(feature) ? p.display : "tools".equals(feature) && p.tools;
+                    : "display".equals(feature) ? p.display
+                    : "gpu".equals(feature) ? p.gpuControl
+                    : "monster_plus".equals(feature) ? p.monsterPlus
+                    : "tools".equals(feature) && p.tools;
             if (on) selected.add(pkg);
         }
         return selected;
@@ -61,6 +121,7 @@ final class RuntimeState {
         started = true;
         Context app = context.getApplicationContext();
         final Context ctx = app == null ? context : app;
+        this.appContext = ctx;
         HandlerThread thread = new HandlerThread("VivoGameUnlockConfig");
         thread.start();
         Handler handler = new Handler(thread.getLooper());
@@ -73,12 +134,20 @@ final class RuntimeState {
                         try {
                             Bundle b = intent.getExtras();
                             if (b == null || b.getInt("protocol", 0) != 1) return;
-                            if (received != null && b.getLong("revision", 0) < received.getLong("revision", 0)) return;
-                            received = new Bundle(b);
-                            apply(ctx, received);
-                            try { if (cache != null) ConfigStore.write(cache, received); }
-                            catch (Throwable t) { GameUnlock.log("CONFIG_CACHE_ERROR: " + t); }
-                            GameUnlock.log("CONFIG_RECEIVED host=" + ctx.getPackageName() + " revision=" + b.getLong("revision", 0));
+                            boolean isPing = b.getBoolean("ping", false);
+                            long incomingRev = b.getLong("revision", 0);
+                            if (received == null || incomingRev > received.getLong("revision", 0)) {
+                                received = new Bundle(b);
+                                apply(ctx, received);
+                                try { if (cache != null) ConfigStore.write(cache, received); }
+                                catch (Throwable t) { GameUnlock.log("CONFIG_CACHE_ERROR: " + t); }
+                                GameUnlock.log("CONFIG_RECEIVED host=" + ctx.getPackageName() + " revision=" + incomingRev);
+                            }
+                            if (isPing) {
+                                if (ctx.getPackageName().startsWith("com.vivo.gamecube") && lastGameScan == 0)
+                                    scanGames(ctx);
+                                sendHeartbeat(ctx, true);
+                            }
                         } catch (Throwable t) { GameUnlock.log("CONFIG_RECEIVE_ERROR: " + t); }
                     }
                 };
@@ -147,10 +216,19 @@ final class RuntimeState {
     }
 
     private void request(Context ctx) {
+        sendHeartbeat(ctx, false);
+    }
+
+    private void sendHeartbeat(Context ctx, boolean ack) {
         try {
             Intent request = new Intent().setComponent(new ComponentName(Policy.MODULE,
                     Policy.MODULE + ".ConfigRequestReceiver")).putExtra("target", ctx.getPackageName())
+                    .putExtra("ack", ack)
+                    .putExtra("hook_version", GameUnlock.VERSION)
+                    .putExtra("pid", android.os.Process.myPid())
                     .addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+            if (!displayChip.isEmpty()) request.putExtra("display_chip", displayChip);
+            if (!dexStatus.isEmpty()) request.putExtra("dex_status", dexStatus);
             if (lastGameScan > 0) request.putExtra("game_count", games.size())
                     .putExtra("games", android.text.TextUtils.join(";", games));
             ctx.sendBroadcast(request);
@@ -167,6 +245,28 @@ final class RuntimeState {
                 try {
                     String operation = intent.getStringExtra("operation");
                     String pkg = intent.getStringExtra("package");
+                    if ("restart".equals(operation)) {
+                        try {
+                            if (cache != null && received != null) ConfigStore.write(cache, received);
+                        } catch (Throwable ignored) { }
+                        String procName = String.valueOf(android.app.Application.getProcessName());
+                        int myPid = android.os.Process.myPid();
+                        GameUnlock.log("GAMECUBE_RESTART_REQUESTED process=" + procName + " pid=" + myPid);
+                        Intent ackRestart = new Intent().setComponent(new ComponentName(Policy.MODULE,
+                                Policy.MODULE + ".ConfigRequestReceiver"))
+                                .putExtra("target", ctx.getPackageName())
+                                .putExtra("ack", true)
+                                .putExtra("hook_version", GameUnlock.VERSION)
+                                .putExtra("pid", myPid)
+                                .putExtra("game_result_id", id)
+                                .putExtra("game_error", "")
+                                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+                        if (!displayChip.isEmpty()) ackRestart.putExtra("display_chip", displayChip);
+                        if (!dexStatus.isEmpty()) ackRestart.putExtra("dex_status", dexStatus);
+                        ctx.sendBroadcast(ackRestart);
+                        handler.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()), 180L);
+                        return;
+                    }
                     if (!"list".equals(operation)) {
                         if (pkg == null || pkg.length() > 256 || !pkg.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
                                 || Policy.MODULE.equals(pkg)) throw new IllegalArgumentException("Invalid package");
@@ -192,8 +292,15 @@ final class RuntimeState {
                 } catch (Exception failure) { error = failure.getClass().getSimpleName() + ": " + failure.getMessage(); }
                 Intent reply = new Intent().setComponent(new ComponentName(Policy.MODULE,
                         Policy.MODULE + ".ConfigRequestReceiver"))
-                        .putExtra("target", ctx.getPackageName()).putExtra("game_result_id", id)
-                        .putExtra("game_error", error);
+                        .putExtra("target", ctx.getPackageName())
+                        .putExtra("ack", true)
+                        .putExtra("hook_version", GameUnlock.VERSION)
+                        .putExtra("pid", android.os.Process.myPid())
+                        .putExtra("game_result_id", id)
+                        .putExtra("game_error", error)
+                        .addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+                if (!displayChip.isEmpty()) reply.putExtra("display_chip", displayChip);
+                if (!dexStatus.isEmpty()) reply.putExtra("dex_status", dexStatus);
                 if (lastGameScan > 0) reply.putExtra("game_count", games.size())
                         .putExtra("games", android.text.TextUtils.join(";", games));
                 ctx.sendBroadcast(reply);
@@ -237,26 +344,47 @@ final class RuntimeState {
     private void pushGames(Context ctx) {
         if (!ctx.getPackageName().startsWith("com.vivo.gamecube")) return;
         try {
-            ctx.sendBroadcast(new Intent().setComponent(new ComponentName(Policy.MODULE,
+            Intent push = new Intent().setComponent(new ComponentName(Policy.MODULE,
                     Policy.MODULE + ".ConfigRequestReceiver")).putExtra("target", ctx.getPackageName())
+                    .putExtra("ack", true)
+                    .putExtra("hook_version", GameUnlock.VERSION)
+                    .putExtra("pid", android.os.Process.myPid())
                     .putExtra("game_count", games.size())
                     .putExtra("games", android.text.TextUtils.join(";", games))
-                    .addFlags(Intent.FLAG_RECEIVER_FOREGROUND));
+                    .addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+            if (!displayChip.isEmpty()) push.putExtra("display_chip", displayChip);
+            if (!dexStatus.isEmpty()) push.putExtra("dex_status", dexStatus);
+            ctx.sendBroadcast(push);
         } catch (Throwable t) { GameUnlock.log("GAMES_PUSH_ERROR: " + t); }
     }
 
     private void apply(Context ctx, Bundle b) {
         if (lastGameScan == 0 || SystemClock.elapsedRealtime() - lastGameScan > 10000) scanGames(ctx);
+        boolean nextBypass = b.getBoolean("bypass_device", true);
+        boolean nextHideGc = b.getBoolean("hide_game_center", true);
+        int nextFpsMode = Policy.normalizeFpsCounterMode(b.getInt("fps_counter_mode", 0));
+        int nextRrmHz = Policy.normalizeRefreshHz(b.getInt("rrm_global_hz", 0));
+        int nextRrmPrio = Policy.normalizePriority(b.getInt("rrm_priority", 8));
+        String nextAppear = ConfigContract.limited(b.getString("appearance", "{}"));
+        if (nextAppear.isEmpty()) nextAppear = "{}";
+        long nextRev = b.getLong("revision", 0);
+
         Policy next = new Policy(b.getBoolean("enabled", true), b.getBoolean("memc", true),
                 b.getBoolean("vsr", true), b.getBoolean("display", true), b.getBoolean("tools", true),
-                b.getInt("target_fps", 120), games);
+                b.getBoolean("gpu_control", true), b.getBoolean("monster_plus", true),
+                b.getInt("target_fps", 120), 0, games);
         java.util.List<String> names = new java.util.ArrayList<>(next.packages());
         Collections.sort(names);
         String joined = android.text.TextUtils.join(";", names);
         boolean changed = !joined.equals(packageList) || policy.enabled != next.enabled
                 || policy.memc != next.memc || policy.vsr != next.vsr
                 || policy.display != next.display || policy.tools != next.tools
-                || policy.targetFps != next.targetFps;
+                || policy.gpuControl != next.gpuControl || policy.monsterPlus != next.monsterPlus
+                || policy.targetFps != next.targetFps
+                || bypassDevice != nextBypass || hideGameCenter != nextHideGc
+                || fpsCounterMode != nextFpsMode || rrmGlobalHz != nextRrmHz
+                || rrmPriority != nextRrmPrio || !appearanceJson.equals(nextAppear)
+                || revision != nextRev;
         java.util.Map<String, Policy> overrides = new java.util.HashMap<>();
         try {
             org.json.JSONObject json = new org.json.JSONObject(b.getString("profiles", "{}"));
@@ -265,12 +393,27 @@ final class RuntimeState {
                 if (entry != null) overrides.put(pkg, new Policy(next.enabled,
                         entry.optBoolean("memc", next.memc), entry.optBoolean("vsr", next.vsr),
                         entry.optBoolean("display", next.display), entry.optBoolean("tools", next.tools),
-                        entry.optInt("target_fps", next.targetFps), games));
+                        entry.optBoolean("gpu_control", next.gpuControl),
+                        entry.optBoolean("monster_plus", next.monsterPlus),
+                        entry.optInt("target_fps", next.targetFps),
+                        entry.optInt("refresh_hz", 0), games));
             }
         } catch (org.json.JSONException invalid) { GameUnlock.log("PROFILE_PARSE_ERROR " + invalid); }
         profiles = Collections.unmodifiableMap(overrides);
         packageList = joined;
+        bypassDevice = nextBypass;
+        hideGameCenter = nextHideGc;
+        fpsCounterMode = nextFpsMode;
+        rrmGlobalHz = nextRrmHz;
+        rrmPriority = nextRrmPrio;
+        appearanceJson = nextAppear;
+        revision = nextRev;
         policy = next;
-        if (changed) GameUnlock.log("CONFIG_READY host=" + ctx.getPackageName() + " games=" + names + " target=" + next.targetFps);
+        if (changed) {
+            GameUnlock.log("CONFIG_READY host=" + ctx.getPackageName() + " games=" + names
+                    + " target=" + next.targetFps + " rrm=" + nextRrmHz + " gpu=" + next.gpuControl
+                    + " monsterPlus=" + next.monsterPlus);
+            notifyListeners();
+        }
     }
 }

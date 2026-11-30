@@ -1,6 +1,6 @@
 param(
     [string]$Sdk = 'D:/Code/REMOTE_DESKTOP/android',
-    [string]$JavaHome = 'D:/Code/REMOTE_DESKTOP/android/jdk17'
+    [string]$JavaHome = 'F:/Reserve_Engineer/jdk-21'
 )
 $ErrorActionPreference = 'Stop'
 & python "$PSScriptRoot/tools/build.py" --sdk $Sdk --java-home $JavaHome

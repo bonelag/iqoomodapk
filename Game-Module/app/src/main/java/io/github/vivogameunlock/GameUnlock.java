@@ -20,13 +20,17 @@ import java.lang.reflect.Method;
 import java.util.*;
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XC_MethodReplacement;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /** Version-specific hooks for the artifacts documented in research/HOOKS.md. */
 public final class GameUnlock implements IXposedHookLoadPackage {
+    static final String VERSION = "0.5.5";
     private static final String TARGET_FINGERPRINT = "vivo/PD2507/PD2507:15/AP3A.240905.015.A2_V000L1/compiler251024223111:user/release-keys";
+    private static final boolean EXACT_PINNED_ROM = "PD2507".equals(Build.DEVICE)
+            && Build.VERSION.SDK_INT == 35 && TARGET_FINGERPRINT.equals(Build.FINGERPRINT);
     private static final ThreadLocal<Boolean> superTouchListQuery = new ThreadLocal<>();
     private final RuntimeState state = new RuntimeState();
     private final Set<String> logged = Collections.synchronizedSet(new HashSet<>());
@@ -55,6 +59,10 @@ public final class GameUnlock implements IXposedHookLoadPackage {
     private void once(String key, String message) { if (logged.size() < 2048 && logged.add(key)) log(process + " " + message); }
 
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam lp) {
+        if (Policy.MODULE.equals(lp.packageName)) {
+            markSelfActive(lp.classLoader);
+            return;
+        }
         // Xposed reuses the entry object for unrelated package callbacks. Never replace an
         // installed hook's class loader with a loader from a later handleLoadPackage call.
         if (!"android".equals(lp.packageName) && !"system".equals(lp.packageName)
@@ -62,14 +70,46 @@ public final class GameUnlock implements IXposedHookLoadPackage {
         new GameUnlock(lp.classLoader, lp.processName).install(lp);
     }
 
-    private void install(XC_LoadPackage.LoadPackageParam lp) {
-        if (!"PD2507".equals(Build.DEVICE) || Build.VERSION.SDK_INT != 35) return;
-        if (!TARGET_FINGERPRINT.equals(Build.FINGERPRINT)) {
-            once("rom", "UNSUPPORTED_ROM " + Build.FINGERPRINT); return;
+    private static void markSelfActive(ClassLoader appLoader) {
+        try {
+            Class<?> status = XposedHelpers.findClass("io.github.vivogameunlock.ModuleStatus", appLoader);
+            int api = XposedBridge.getXposedVersion();
+            XposedHelpers.setStaticBooleanField(status, "active", true);
+            XposedHelpers.setStaticIntField(status, "apiVersion", api);
+            XposedHelpers.setStaticObjectField(status, "loadedVersion", VERSION);
+            XposedHelpers.findAndHookMethod(status, "isXposedActive", XC_MethodReplacement.returnConstant(Boolean.TRUE));
+            XposedHelpers.findAndHookMethod(status, "xposedApiVersion", XC_MethodReplacement.returnConstant(api));
+            XposedHelpers.findAndHookMethod(status, "hookedModuleVersion", XC_MethodReplacement.returnConstant(VERSION));
+        } catch (Throwable t) {
+            log("SELF_HOOK_ERROR " + t);
         }
-        log("LOAD version=0.2.5 package=" + lp.packageName + " process=" + process);
+    }
+
+    private volatile DynamicTargets.GameCubeTargets dynamicTargets;
+
+    private static String sysProp(String key) {
+        try {
+            Class<?> sp = Class.forName("android.os.SystemProperties");
+            Object v = sp.getMethod("get", String.class, String.class).invoke(null, key, "");
+            return v instanceof String ? (String) v : "";
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    private void install(XC_LoadPackage.LoadPackageParam lp) {
+        if (Build.VERSION.SDK_INT < 34) return;
+        String chip = DynamicTargets.detectDisplayChip(
+                sysProp("persist.vivo.displayic.ver"), sysProp("ro.vivo.product.model"));
+        if (!EXACT_PINNED_ROM) {
+            once("rom", "BYPASS_MODE_ROM device=" + Build.DEVICE + " sdk=" + Build.VERSION.SDK_INT
+                    + " chip=" + chip + " fp=" + Build.FINGERPRINT);
+        }
+        log("LOAD version=" + VERSION + " package=" + lp.packageName + " process=" + process
+                + " pinned=" + EXACT_PINNED_ROM + " chip=" + chip);
         if (("android".equals(lp.packageName) || "system".equals(lp.packageName))
                 && ("android".equals(process) || "system".equals(process) || "system_server".equals(process))) {
+            state.setDiagnosticsInfo(chip, EXACT_PINNED_ROM ? "pinned" : "bypass");
             systemHooks();
         } else if ("com.vivo.gamecube".equals(lp.packageName) || "com.vivo.gamewatch".equals(lp.packageName)) {
             // Registered for every GameCube process including :daemon (the always-on provider host),
@@ -79,10 +119,28 @@ public final class GameUnlock implements IXposedHookLoadPackage {
                 if (!lp.packageName.equals(ctx.getPackageName())) return;
                 long code = ctx.getPackageManager().getPackageInfo(lp.packageName, 0).getLongVersionCode();
                 long expected = "com.vivo.gamecube".equals(lp.packageName) ? 1401000 : 250003;
-                if (code != expected) { once("version", "UNSUPPORTED_VERSION " + code); return; }
+                boolean versionMatched = EXACT_PINNED_ROM && code == expected;
+                if (!versionMatched) {
+                    once("version", "DYNAMIC_BYPASS_VERSION pkg=" + lp.packageName + " code=" + code);
+                }
                 GameUnlock appSession = new GameUnlock(ctx.getClassLoader(), process);
-                if ("com.vivo.gamecube:daemon".equals(process)) { appSession.daemonHooks(); appSession.state.start(ctx); return; }
-                if ("com.vivo.gamecube".equals(lp.packageName)) appSession.cubeHooks(); else appSession.watchHooks();
+                if ("com.vivo.gamecube:daemon".equals(process)) {
+                    appSession.state.setDiagnosticsInfo(chip, versionMatched ? "pinned:daemon" : "bypass:daemon");
+                    appSession.daemonHooks();
+                    appSession.state.start(ctx);
+                    return;
+                }
+                if ("com.vivo.gamecube".equals(lp.packageName)) {
+                    DynamicTargets.GameCubeTargets targets = DynamicTargets.resolveGameCube(
+                            new File(ctx.getApplicationInfo().sourceDir), chip);
+                    appSession.dynamicTargets = targets;
+                    appSession.state.setDiagnosticsInfo(chip, targets != null ? targets.summary() : "scan_failed");
+                    appSession.cubeHooks();
+                    appSession.dynamicFeatureHooks(targets);
+                } else {
+                    appSession.state.setDiagnosticsInfo(chip, versionMatched ? "pinned:watch" : "bypass:watch");
+                    appSession.watchHooks();
+                }
                 appSession.state.start(ctx);
             });
         }
@@ -124,27 +182,90 @@ public final class GameUnlock implements IXposedHookLoadPackage {
             once("error:" + name, "HOOK_ERROR " + name + " " + t);
         }
     }
+    private boolean deviceAdmitted() {
+        return EXACT_PINNED_ROM || state.bypassDevice();
+    }
+
     private boolean allowed(String pkg, String feature) {
+        if (!deviceAdmitted()) return false;
         Policy cfg = state.policy(pkg);
         if (!cfg.allows(pkg)) return false;
         if ("memc".equals(feature)) return cfg.memc;
         if ("vsr".equals(feature)) return cfg.vsr;
         if ("display".equals(feature)) return cfg.display;
+        if ("gpu".equals(feature)) return cfg.gpuControl;
+        if ("monster_plus".equals(feature)) return cfg.monsterPlus;
         return "tools".equals(feature) && cfg.tools;
     }
     private boolean uiAllowed(String feature) {
+        if (!deviceAdmitted()) return false;
         String pkg = foreground();
         if (pkg != null && !pkg.isEmpty()) return allowed(pkg, feature);
         Policy cfg = state.policy();
         if (!cfg.enabled) return false;
-        return "display".equals(feature) ? cfg.display : "tools".equals(feature) && cfg.tools;
+        return "display".equals(feature) ? cfg.display
+                : "gpu".equals(feature) ? cfg.gpuControl
+                : "monster_plus".equals(feature) ? cfg.monsterPlus
+                : "tools".equals(feature) && cfg.tools;
     }
     private String foreground() {
+        DynamicTargets.CoreTargets core = dynamicTargets != null ? dynamicTargets.core : null;
+        String cls = core != null && core.currentGameClass != null ? core.currentGameClass : "com.vivo.gameassistant.o";
+        String sing = core != null && core.currentGameSingleton != null ? core.currentGameSingleton : "V";
+        String getter = core != null && core.currentGameMethod != null ? core.currentGameMethod : "O0";
         try {
-            Object controller = XposedHelpers.callStaticMethod(
-                    XposedHelpers.findClass("com.vivo.gameassistant.o", loader), "V");
-            return (String)XposedHelpers.callMethod(controller, "O0");
+            Object controller = XposedHelpers.callStaticMethod(XposedHelpers.findClass(cls, loader), sing);
+            return (String)XposedHelpers.callMethod(controller, getter);
         } catch (Throwable ignored) { return null; }
+    }
+
+    private void dynamicFeatureHooks(DynamicTargets.GameCubeTargets targets) {
+        GpuControlHooks.install(loader, state, targets);
+        SidebarAppearanceHooks.install(loader, state, targets);
+        OverlayExtraHooks.install(loader, state, targets);
+        // Dynamic fallback feature & quick-switch gates for non-PD2507 devices / updated GameCube versions
+        if (targets != null && targets.core != null) {
+            try {
+                Class<?> fnCls = XposedHelpers.findClass("com.vivo.common.supportlist.pojo.ConfiguredFunction", loader);
+                for (DynamicTargets.MethodTarget gate : targets.core.configuredFunctionGates) {
+                    if ("com.vivo.gameassistant.utils.f0".equals(gate.className)
+                            && ("d0".equals(gate.methodName) || "F0".equals(gate.methodName))) continue;
+                    hook(gate.className, gate.methodName, new Object[]{fnCls, String.class}, null, p -> {
+                        if (Boolean.TRUE.equals(p.getResult()) || p.args[0] == null || !deviceAdmitted()) return;
+                        String pkg = (String) p.args[1];
+                        Policy cfg = state.policy(pkg);
+                        if (cfg.allows(pkg) && cfg.feature(((Enum<?>) p.args[0]).name())) p.setResult(true);
+                    });
+                }
+                Class<?> qsCls = XposedHelpers.findClass(
+                        "com.vivo.gameassistant.homegui.sideslide.controlcenter.switches.model.QuickSwitchItemType", loader);
+                for (DynamicTargets.MethodTarget gate : targets.core.quickSwitchGates) {
+                    if ("com.vivo.gameassistant.utils.f0".equals(gate.className) && "G0".equals(gate.methodName)) continue;
+                    hook(gate.className, gate.methodName, new Object[]{qsCls, String.class}, null, p -> {
+                        if (p.args[0] == null || !deviceAdmitted()) return;
+                        String name = ((Enum<?>) p.args[0]).name();
+                        String pkg = (String) p.args[1];
+                        if (("GAME_SUPER_RESOLUTION".equals(name) && allowed(pkg, "vsr"))
+                                || ("FRAME_INTERPOLATION".equals(name) && allowed(pkg, "memc"))
+                                || ("VISUAL_ENHANCEMENT".equals(name) && allowed(pkg, "display"))
+                                || ("DISPLAY_SETTING".equals(name) && allowed(pkg, "gpu"))
+                                || (("ESPORTS_MODE".equals(name) || "VOICE_CHANGER".equals(name)
+                                || "SOUND_ENHANCEMENT".equals(name) || "VIBRATION_4D".equals(name)
+                                || "TOUCH_CONTROL".equals(name)) && allowed(pkg, "tools"))) {
+                            p.setResult(true);
+                        }
+                    });
+                }
+                if (!EXACT_PINNED_ROM && targets.core.featureGateClass != null && targets.core.featureGateMethod != null) {
+                    hook(targets.core.featureGateClass, targets.core.featureGateMethod, new Object[]{fnCls}, null, p -> {
+                        if (Boolean.TRUE.equals(p.getResult()) || p.args[0] == null || !deviceAdmitted()) return;
+                        String pkg = foreground();
+                        Policy cfg = state.policy(pkg);
+                        if (cfg.allows(pkg) && cfg.feature(((Enum<?>) p.args[0]).name())) p.setResult(true);
+                    });
+                }
+            } catch (Throwable ignored) { }
+        }
     }
 
     private void cubeHooks() {
@@ -165,6 +286,7 @@ public final class GameUnlock implements IXposedHookLoadPackage {
             if (("GAME_SUPER_RESOLUTION".equals(name) && allowed(pkg, "vsr"))
                     || ("FRAME_INTERPOLATION".equals(name) && allowed(pkg, "memc"))
                     || ("VISUAL_ENHANCEMENT".equals(name) && allowed(pkg, "display"))
+                    || ("DISPLAY_SETTING".equals(name) && allowed(pkg, "gpu"))
                     || (("ESPORTS_MODE".equals(name) || "VOICE_CHANGER".equals(name)
                     || "GAME_CUSTOM_SOUND".equals(name) || "GAME_MANIPULATION".equals(name))
                     && allowed(pkg, "tools"))) p.setResult(true);
@@ -1202,6 +1324,7 @@ public final class GameUnlock implements IXposedHookLoadPackage {
         });
         auditDispatch(service, "dispatchMEMCEnabled", "memc");
         auditDispatch(service, "dispatchVSREnabled", "vsr");
+        RrmRefreshHooks.install(loader, state);
     }
 
     private void genericVsrBackend() {

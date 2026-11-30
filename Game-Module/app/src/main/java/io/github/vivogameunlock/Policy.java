@@ -8,24 +8,45 @@ import java.util.Set;
 public final class Policy {
     public static final String MODULE = "io.github.vivogameunlock";
     public static final int GPU_ROUTE = 3;
-    public final boolean enabled, memc, vsr, display, tools;
+    public final boolean enabled, memc, vsr, display, tools, gpuControl, monsterPlus;
     public final int targetFps;
+    public final int refreshHz; // 0 = follow global/system, or 60/90/120/144
     private final Set<String> games;
 
     /** games = packages the user enabled in GameCube "Supported games". Nothing else is ever admitted. */
     public Policy(boolean enabled, boolean memc, boolean vsr, int targetFps, Set<String> games) {
-        this(enabled, memc, vsr, false, false, targetFps, games);
+        this(enabled, memc, vsr, false, false, false, false, targetFps, 0, games);
     }
 
     public Policy(boolean enabled, boolean memc, boolean vsr, boolean display, boolean tools,
             int targetFps, Set<String> games) {
+        this(enabled, memc, vsr, display, tools, false, false, targetFps, 0, games);
+    }
+
+    public Policy(boolean enabled, boolean memc, boolean vsr, boolean display, boolean tools,
+            boolean gpuControl, boolean monsterPlus, int targetFps, int refreshHz, Set<String> games) {
         this.enabled = enabled;
         this.memc = memc;
         this.vsr = vsr;
         this.display = display;
         this.tools = tools;
+        this.gpuControl = gpuControl;
+        this.monsterPlus = monsterPlus;
         this.targetFps = targetFps == 60 || targetFps == 90 || targetFps == 120 || targetFps == 144 ? targetFps : 120;
+        this.refreshHz = normalizeRefreshHz(refreshHz);
         this.games = Collections.unmodifiableSet(new HashSet<>(games));
+    }
+
+    public static int normalizeRefreshHz(int hz) {
+        return hz == 60 || hz == 90 || hz == 120 || hz == 144 ? hz : 0;
+    }
+
+    public static int normalizePriority(int tier) {
+        return tier >= 1 && tier <= 9 ? tier : 8;
+    }
+
+    public static int normalizeFpsCounterMode(int mode) {
+        return mode >= 0 && mode <= 2 ? mode : 0;
     }
 
     public boolean allows(String pkg) {
@@ -49,6 +70,7 @@ public final class Policy {
                 || name.equals("OPTIMIZE_POWER_V3")) return memc;
         if (name.equals("SUPER_RESOLUTION") || name.equals("SUPER_HD_ENGINE")) return vsr;
         if (name.equals("GAME_FILTER_ORG_PIC_MODE")) return display;
+        if (name.equals("DISPLAY_SETTINGS")) return gpuControl;
         if (name.equals("COMPETITION_MODE") || name.equals("CHANGE_VOICE")
                 || name.equals("GAME_CUSTOM_SOUND_FOR_VERSION_1")
                 || name.equals("GAME_CUSTOM_SOUND_FOR_VERSION_2")

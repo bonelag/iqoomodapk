@@ -40,6 +40,17 @@ public final class PolicyTest {
         check(full144.feature("GAME_MANIPULATION_TOUCH") && full144.feature("GAME_MANIPULATION_GYROSCOPE"), "tools unlock enables touch/gyro tuning");
         check(!full144.feature("GAME_FILTER_HIGH_FPS_LIMIT") && !full144.feature("GAME_FILTER_PLANB_BLACK_LIST"), "filter blacklists stay false");
         check(!full144.feature("DISPLAY_SETTINGS") && !full144.feature("SUPER_TOUCH") && !full144.feature("GAME_WATCH_HOOK") && !full144.feature("DOUBLE_PLAY"), "unsafe/dead backends stay false");
+        Policy gpuAndRrm = new Policy(true, true, true, true, true, true, true, 120, 144, GAMES);
+        check(gpuAndRrm.gpuControl && gpuAndRrm.monsterPlus && gpuAndRrm.refreshHz == 144, "10-arg policy fields preserved");
+        check(gpuAndRrm.feature("DISPLAY_SETTINGS"), "gpuControl enables DISPLAY_SETTINGS");
+        check(!gpuAndRrm.feature("SUPER_TOUCH") && !gpuAndRrm.feature("GAME_WATCH_HOOK") && !gpuAndRrm.feature("DOUBLE_PLAY"), "dead backends stay false even with gpuControl");
+        check(Policy.normalizeRefreshHz(60) == 60 && Policy.normalizeRefreshHz(90) == 90
+                && Policy.normalizeRefreshHz(120) == 120 && Policy.normalizeRefreshHz(144) == 144, "valid refresh Hz accepted");
+        check(Policy.normalizeRefreshHz(0) == 0 && Policy.normalizeRefreshHz(75) == 0 && Policy.normalizeRefreshHz(-1) == 0, "invalid refresh Hz normalized to 0");
+        check(Policy.normalizePriority(1) == 1 && Policy.normalizePriority(9) == 9
+                && Policy.normalizePriority(0) == 8 && Policy.normalizePriority(10) == 8, "RRM priority normalized to 1..9 default 8");
+        check(Policy.normalizeFpsCounterMode(0) == 0 && Policy.normalizeFpsCounterMode(1) == 1
+                && Policy.normalizeFpsCounterMode(2) == 2 && Policy.normalizeFpsCounterMode(3) == 0, "FPS counter mode normalized");
         check(!config(true, false, true, 120).feature("FRAME_INTERPOLATION"), "MEMC disabled");
         check(!config(true, true, false, 120).feature("SUPER_RESOLUTION"), "VSR disabled");
         check(!p.feature("COMPETITION_MODE"), "unrelated OEM feature unchanged");

@@ -130,6 +130,7 @@ fun SidebarAppearanceSheet(
     show: Boolean,
     initial: SidebarAppearanceState,
     hideGameCenter: Boolean,
+    perfExtraStats: Boolean,
     language: AppLanguage,
     onPickMedia: (slot: String) -> Unit,
     onClearMedia: (slot: String) -> Unit,
@@ -159,6 +160,7 @@ fun SidebarAppearanceSheet(
                 state = draft,
                 activeSlot = activeSlot,
                 hideGameCenter = hideGameCenter,
+                perfExtraStats = perfExtraStats,
                 language = language,
                 onSelectSlot = { activeSlot = it },
                 onUpdateMainTransform = { scale, ox, oy ->
@@ -555,6 +557,7 @@ private fun SidebarRealSizePreview(
     state: SidebarAppearanceState,
     activeSlot: String,
     hideGameCenter: Boolean,
+    perfExtraStats: Boolean,
     language: AppLanguage,
     onSelectSlot: (String) -> Unit,
     onUpdateMainTransform: (scale: Float, offsetX: Float, offsetY: Float) -> Unit,
@@ -739,6 +742,7 @@ private fun SidebarRealSizePreview(
                         language = language,
                         liquidMode = state.mode == 1,
                         buttonOpacity = state.buttonOpacity,
+                        perfExtraStats = perfExtraStats,
                     )
                 }
             }
@@ -1039,6 +1043,7 @@ private fun MockMainHud(
     language: AppLanguage,
     liquidMode: Boolean,
     buttonOpacity: Int,
+    perfExtraStats: Boolean,
 ) {
     Column(
         modifier = Modifier
@@ -1072,18 +1077,106 @@ private fun MockMainHud(
             }
         }
 
-        // FPS & Battery row
-        Row(
+        // FPS & Battery row + optional extra CPU/GPU/RAM & Temps rows
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceAround,
+            verticalArrangement = Arrangement.spacedBy((4f * scale).dp),
         ) {
-            listOf("2.6h", "120 FPS", "57%").forEach { item ->
-                Text(
-                    text = item,
-                    fontSize = (10.5f * scale).sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.92f),
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                listOf("2.6h", "120 FPS", "57%").forEach { item ->
+                    Text(
+                        text = item,
+                        fontSize = (9.8f * scale).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White.copy(alpha = 0.92f),
+                    )
+                }
+            }
+            if (perfExtraStats) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.align(Alignment.TopStart),
+                        horizontalAlignment = Alignment.Start,
+                    ) {
+                        Text(
+                            text = "42%",
+                            fontSize = (9.5f * scale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.92f),
+                        )
+                        Text(
+                            text = language.tr("CPU Load", "Tải CPU"),
+                            fontSize = (6.5f * scale).sp,
+                            color = Color.White.copy(alpha = 0.60f),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = "3.6GB/16GB/12.4GB",
+                            fontSize = (9.2f * scale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.92f),
+                        )
+                        Text(
+                            text = language.tr("RAM (Used/Tot/Free)", "RAM (dùng/tổng/dư)"),
+                            fontSize = (6.5f * scale).sp,
+                            color = Color.White.copy(alpha = 0.60f),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        horizontalAlignment = Alignment.End,
+                    ) {
+                        Text(
+                            text = "68%",
+                            fontSize = (9.5f * scale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.92f),
+                        )
+                        Text(
+                            text = language.tr("GPU Load", "Tải GPU"),
+                            fontSize = (6.5f * scale).sp,
+                            color = Color.White.copy(alpha = 0.60f),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(horizontalAlignment = Alignment.Start) {
+                        Text(
+                            text = "38.5°C",
+                            fontSize = (9.5f * scale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.92f),
+                        )
+                        Text(
+                            text = language.tr("Board temp", "Nhiệt độ bo"),
+                            fontSize = (6.5f * scale).sp,
+                            color = Color.White.copy(alpha = 0.60f),
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            text = "36.2°C",
+                            fontSize = (9.5f * scale).sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.92f),
+                        )
+                        Text(
+                            text = language.tr("Battery temp", "Nhiệt độ pin"),
+                            fontSize = (6.5f * scale).sp,
+                            color = Color.White.copy(alpha = 0.60f),
+                        )
+                    }
+                }
             }
         }
 

@@ -29,6 +29,7 @@ final class RuntimeState {
     private volatile java.util.Map<String, Policy> profiles = Collections.emptyMap();
     private volatile boolean bypassDevice = true;
     private volatile boolean hideGameCenter = true;
+    private volatile boolean perfExtraStats = true;
     private volatile int fpsCounterMode = 0;
     private volatile int rrmGlobalHz = 0;
     private volatile int rrmPriority = 8;
@@ -58,6 +59,7 @@ final class RuntimeState {
 
     boolean bypassDevice() { return bypassDevice; }
     boolean hideGameCenter() { return policy.enabled && hideGameCenter; }
+    boolean perfExtraStats() { return policy.enabled && perfExtraStats; }
     int fpsCounterMode() { return policy.enabled ? fpsCounterMode : 0; }
     int rrmGlobalHz() { return policy.enabled ? rrmGlobalHz : 0; }
     int rrmPriority() { return rrmPriority; }
@@ -362,6 +364,7 @@ final class RuntimeState {
         if (lastGameScan == 0 || SystemClock.elapsedRealtime() - lastGameScan > 10000) scanGames(ctx);
         boolean nextBypass = b.getBoolean("bypass_device", true);
         boolean nextHideGc = b.getBoolean("hide_game_center", true);
+        boolean nextPerfStats = b.getBoolean("perf_extra_stats", true);
         int nextFpsMode = Policy.normalizeFpsCounterMode(b.getInt("fps_counter_mode", 0));
         int nextRrmHz = Policy.normalizeRefreshHz(b.getInt("rrm_global_hz", 0));
         int nextRrmPrio = Policy.normalizePriority(b.getInt("rrm_priority", 8));
@@ -382,6 +385,7 @@ final class RuntimeState {
                 || policy.gpuControl != next.gpuControl || policy.monsterPlus != next.monsterPlus
                 || policy.targetFps != next.targetFps
                 || bypassDevice != nextBypass || hideGameCenter != nextHideGc
+                || perfExtraStats != nextPerfStats
                 || fpsCounterMode != nextFpsMode || rrmGlobalHz != nextRrmHz
                 || rrmPriority != nextRrmPrio || !appearanceJson.equals(nextAppear)
                 || revision != nextRev;
@@ -403,6 +407,7 @@ final class RuntimeState {
         packageList = joined;
         bypassDevice = nextBypass;
         hideGameCenter = nextHideGc;
+        perfExtraStats = nextPerfStats;
         fpsCounterMode = nextFpsMode;
         rrmGlobalHz = nextRrmHz;
         rrmPriority = nextRrmPrio;

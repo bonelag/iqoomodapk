@@ -144,6 +144,7 @@ dyn_targets = (src / 'DynamicTargets.java').read_text(encoding='utf-8')
 backdrop_provider = (src / 'BackdropProvider.java').read_text(encoding='utf-8')
 gpu_hooks = (src / 'GpuControlHooks.java').read_text(encoding='utf-8')
 overlay_hooks = (src / 'OverlayExtraHooks.java').read_text(encoding='utf-8')
+perf_hooks = (src / 'PerformanceStatsHooks.java').read_text(encoding='utf-8')
 appearance_hooks = (src / 'SidebarAppearanceHooks.java').read_text(encoding='utf-8')
 rrm_hooks = (src / 'RrmRefreshHooks.java').read_text(encoding='utf-8')
 appearance_sheet = (src / 'SidebarAppearanceSheet.kt').read_text(encoding='utf-8')
@@ -151,7 +152,7 @@ liquid_kt = (src / 'LiquidGlassComponents.kt').read_text(encoding='utf-8')
 liquid_controls = (src / 'LiquidGlassControlsHooks.java').read_text(encoding='utf-8')
 gradle_kts = (root / 'app/build.gradle.kts').read_text(encoding='utf-8')
 
-assert 'VERSION = "0.5.5"' in hooks and 'versionName = "0.5.5"' in gradle_kts
+assert 'VERSION = "0.5.6"' in hooks and 'versionName = "0.5.6"' in gradle_kts
 assert 'io.github.kyant0:backdrop:' in gradle_kts
 assert 'drawBackdrop(' in liquid_kt and 'rememberCombinedBackdrop(' in liquid_kt and 'LiquidGlassButton(' in liquid_kt
 assert 'LiquidGlassSegmentedBar(' in appearance_sheet and 'drawBackdrop(' in appearance_sheet
@@ -175,7 +176,10 @@ assert '"restart".equals(operation)' in runtime and 'killProcess' in runtime
 assert 'handleRestartGameCube()' in main_kt and 'Khởi động lại GameCube' in screens_kt
 assert 'findEnumFieldInClinit' in dex_scanner and 'resolveGameCube' in dyn_targets
 assert 'detectDisplayChip' in dyn_targets and 'bypassDevice()' in hooks
-assert 'GpuControlHooks.install(' in hooks and 'OverlayExtraHooks.install(' in hooks
+assert 'GpuControlHooks.install(' in hooks and 'OverlayExtraHooks.install(' in hooks and 'PerformanceStatsHooks.install(' in hooks
+assert 'PerfStatsTargets' in dyn_targets and 'perf_extra_stats' in store and 'perfExtraStats' in runtime
+assert 'perf_extra_stats' in screens_kt and 'Thông số hiệu suất mở rộng' in screens_kt
+assert 'EXTRA_TEMPERATURE' in perf_hooks and 'getMemoryInfo' in perf_hooks and 'com.vivo.common.e' in perf_hooks
 assert 'SidebarAppearanceHooks.install(' in hooks and 'RrmRefreshHooks.install(' in hooks
 assert 'DISPLAY_SETTING' in hooks and 'DISPLAY_SETTINGS' in policy
 assert 'GpuPanelView' in gpu_hooks and 'AutoVRS' in gpu_hooks

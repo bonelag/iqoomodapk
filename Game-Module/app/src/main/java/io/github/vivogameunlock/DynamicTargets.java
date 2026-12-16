@@ -165,6 +165,45 @@ public final class DynamicTargets {
         }
     }
 
+    public static final class PerfStatsTargets {
+        public final String statusPanelClass;
+        public final String cpuHelperClass;
+        public final String cpuSingleton;
+        public final String cpuCurFreqMethod;
+        public final String cpuMaxFreqMethod;
+        public final String cpuFallbackUsageMethod;
+        public final String gpuHelperClass;
+        public final String gpuSingleton;
+        public final String gpuUsageMethod;
+        public final String tempHelperClass;
+        public final String tempPathField;
+        public final String tempReadLineMethod;
+        public final String tempBoardMethod;
+        public final String tempShellMethod;
+
+        PerfStatsTargets(String statusPanelClass,
+                         String cpuHelperClass, String cpuSingleton,
+                         String cpuCurFreqMethod, String cpuMaxFreqMethod, String cpuFallbackUsageMethod,
+                         String gpuHelperClass, String gpuSingleton, String gpuUsageMethod,
+                         String tempHelperClass, String tempPathField, String tempReadLineMethod,
+                         String tempBoardMethod, String tempShellMethod) {
+            this.statusPanelClass = statusPanelClass;
+            this.cpuHelperClass = cpuHelperClass;
+            this.cpuSingleton = cpuSingleton;
+            this.cpuCurFreqMethod = cpuCurFreqMethod;
+            this.cpuMaxFreqMethod = cpuMaxFreqMethod;
+            this.cpuFallbackUsageMethod = cpuFallbackUsageMethod;
+            this.gpuHelperClass = gpuHelperClass;
+            this.gpuSingleton = gpuSingleton;
+            this.gpuUsageMethod = gpuUsageMethod;
+            this.tempHelperClass = tempHelperClass;
+            this.tempPathField = tempPathField;
+            this.tempReadLineMethod = tempReadLineMethod;
+            this.tempBoardMethod = tempBoardMethod;
+            this.tempShellMethod = tempShellMethod;
+        }
+    }
+
     public static final class CoreTargets {
         public final String currentGameClass;
         public final String currentGameSingleton;
@@ -208,17 +247,19 @@ public final class DynamicTargets {
         public final GameCenterTargets gameCenter;
         public final FpsTargets fps;
         public final MonsterPlusTargets monsterPlus;
+        public final PerfStatsTargets perfStats;
         public final long scanTimeMs;
 
         GameCubeTargets(CoreTargets core, GpuTargets gpu, AppearanceTargets appearance,
                         GameCenterTargets gameCenter, FpsTargets fps, MonsterPlusTargets monsterPlus,
-                        long scanTimeMs) {
+                        PerfStatsTargets perfStats, long scanTimeMs) {
             this.core = core;
             this.gpu = gpu;
             this.appearance = appearance;
             this.gameCenter = gameCenter;
             this.fps = fps;
             this.monsterPlus = monsterPlus;
+            this.perfStats = perfStats;
             this.scanTimeMs = scanTimeMs;
         }
 
@@ -234,7 +275,8 @@ public final class DynamicTargets {
                     + " appear=" + (appearance != null && appearance.basePanelBgMethod != null)
                     + " gcHide=" + (gameCenter != null && gameCenter.tipButtonField != null)
                     + " fps=" + (fps != null && (!fps.fpsGates.isEmpty() || fps.fpsManagerClass != null))
-                    + " monsterPlus=" + (monsterPlus != null && monsterPlus.backClipGate != null);
+                    + " monsterPlus=" + (monsterPlus != null && monsterPlus.backClipGate != null)
+                    + " perf=" + (perfStats != null && perfStats.gpuHelperClass != null);
         }
     }
 
@@ -278,8 +320,9 @@ public final class DynamicTargets {
             GameCenterTargets gameCenter = resolveGameCenter(index);
             FpsTargets fps = resolveFps(index);
             MonsterPlusTargets monsterPlus = resolveMonsterPlus(index);
+            PerfStatsTargets perfStats = resolvePerfStats(index);
             GameCubeTargets result = new GameCubeTargets(core, gpu, appearance, gameCenter, fps, monsterPlus,
-                    Math.max(0L, System.currentTimeMillis() - t0));
+                    perfStats, Math.max(0L, System.currentTimeMillis() - t0));
             GAMECUBE_CACHE.put(key, new SoftReference<>(result));
             return result;
         } catch (Throwable ignored) {
@@ -738,6 +781,143 @@ public final class DynamicTargets {
             if (backClipGate != null) break;
         }
         return new MonsterPlusTargets(barClass, backClipGate, new ArrayList<>(supportGates));
+    }
+
+    private static PerfStatsTargets resolvePerfStats(DexScanner.DexIndex index) {
+        String statusPanelClass = "com.vivo.gameassistant.homegui.sideslide.controlcenter.statuspanel.PhoneStatusPanelLayout";
+        if (index.findClass(statusPanelClass) == null) {
+            statusPanelClass = findSingleClassByString(index, "PhoneStatusPanelLayout");
+            if (statusPanelClass == null) {
+                statusPanelClass = "com.vivo.gameassistant.homegui.sideslide.controlcenter.statuspanel.PhoneStatusPanelLayout";
+            }
+        }
+
+        String cpuHelperClass = null, cpuSingleton = null, cpuCurFreqMethod = null, cpuMaxFreqMethod = null, cpuFallbackUsageMethod = null;
+        String gpuHelperClass = null, gpuSingleton = null, gpuUsageMethod = null;
+
+        // 1. Resolve CpuHelper (ja.b) & GpuHelper (ja.c) by log tags and singleton signature.
+        List<DexScanner.DexClass> cpuHits = index.classesReferencingString("CpuHelper", true);
+        DexScanner.DexClass cpuClass = null;
+        for (DexScanner.DexClass c : cpuHits) {
+            for (DexScanner.DexMethod m : c.methods()) {
+                if (Modifier.isStatic(m.accessFlags) && m.paramTypes.isEmpty() && c.descriptor.equals(m.returnType)) {
+                    cpuClass = c;
+                    cpuHelperClass = c.className;
+                    cpuSingleton = m.name;
+                    break;
+                }
+            }
+            if (cpuClass != null) break;
+        }
+        if (cpuClass != null) {
+            // Find proc/stat method n() and fallback usage method o() called by n().
+            for (DexScanner.DexMethod m : cpuClass.methods()) {
+                if (!Modifier.isStatic(m.accessFlags) && "F".equals(m.returnType) && m.paramTypes.isEmpty()
+                        && m.body().hasStringContaining("proc/stat")) {
+                    for (DexScanner.CallRef call : m.body().calls) {
+                        if (cpuClass.descriptor.equals(call.ownerDescriptor) && "()F".equals(call.proto)) {
+                            cpuFallbackUsageMethod = call.name;
+                            break;
+                        }
+                    }
+                    break;
+                }
+            }
+        }
+
+        List<DexScanner.DexClass> gpuHits = index.classesReferencingString("GpuHelper", true);
+        DexScanner.DexClass gpuClass = null;
+        for (DexScanner.DexClass c : gpuHits) {
+            for (DexScanner.DexMethod m : c.methods()) {
+                if (Modifier.isStatic(m.accessFlags) && m.paramTypes.isEmpty() && c.descriptor.equals(m.returnType)) {
+                    gpuClass = c;
+                    gpuHelperClass = c.className;
+                    gpuSingleton = m.name;
+                    break;
+                }
+            }
+            if (gpuClass != null) break;
+        }
+        if (gpuClass != null) {
+            for (DexScanner.DexMethod m : gpuClass.methods()) {
+                if (!Modifier.isStatic(m.accessFlags) && "F".equals(m.returnType) && m.paramTypes.isEmpty()
+                        && m.body().hasStringContaining("getUsage:")) {
+                    gpuUsageMethod = m.name;
+                    break;
+                }
+            }
+        }
+
+        // 2. Confirm exact curFreq / maxFreq / gpuUsage call sequence in PhoneStatusPresenter.i(boolean).
+        List<DexScanner.DexClass> presenterHits = index.classesReferencingString("PhoneStatusPresenter", true);
+        for (DexScanner.DexClass pCls : presenterHits) {
+            for (DexScanner.DexMethod m : pCls.methods()) {
+                if (!Modifier.isStatic(m.accessFlags) && m.hasParams("Z")
+                        && m.returnType.startsWith("Lcom/vivo/gameassistant/homegui/sideslide/controlcenter/statuspanel/")) {
+                    List<String> cpuFloatCalls = new ArrayList<>();
+                    for (DexScanner.CallRef call : m.body().calls) {
+                        if (cpuHelperClass != null && cpuHelperClass.equals(call.ownerClassName)
+                                && "()F".equals(call.proto)) {
+                            cpuFloatCalls.add(call.name);
+                        } else if (gpuHelperClass != null && gpuHelperClass.equals(call.ownerClassName)
+                                && "()F".equals(call.proto) && gpuUsageMethod == null) {
+                            gpuUsageMethod = call.name;
+                        }
+                    }
+                    if (cpuFloatCalls.size() >= 2) {
+                        cpuCurFreqMethod = cpuFloatCalls.get(0);
+                        cpuMaxFreqMethod = cpuFloatCalls.get(1);
+                    }
+                    break;
+                }
+            }
+            if (cpuCurFreqMethod != null) break;
+        }
+
+        // Fallbacks to known PD2507 GameCube symbols.
+        if (cpuHelperClass == null) cpuHelperClass = "ja.b";
+        if (cpuSingleton == null) cpuSingleton = "l";
+        if (cpuCurFreqMethod == null) cpuCurFreqMethod = "j";
+        if (cpuMaxFreqMethod == null) cpuMaxFreqMethod = "m";
+        if (cpuFallbackUsageMethod == null) cpuFallbackUsageMethod = "o";
+        if (gpuHelperClass == null) gpuHelperClass = "ja.c";
+        if (gpuSingleton == null) gpuSingleton = "b";
+        if (gpuUsageMethod == null) gpuUsageMethod = "c";
+
+        // 3. Resolve board temperature helper (com.vivo.common.e).
+        String tempHelperClass = null, tempPathField = null, tempReadLineMethod = null, tempBoardMethod = null, tempShellMethod = null;
+        List<DexScanner.DexClass> tempHits = index.classesReferencingString("getBoardTempure", true);
+        for (DexScanner.DexClass tc : tempHits) {
+            tempHelperClass = tc.className;
+            for (DexScanner.DexField f : tc.fields()) {
+                if (Modifier.isStatic(f.accessFlags) && "Ljava/lang/String;".equals(f.typeDescriptor)) {
+                    tempPathField = f.name;
+                    break;
+                }
+            }
+            for (DexScanner.DexMethod m : tc.methods()) {
+                if (!Modifier.isStatic(m.accessFlags)) continue;
+                if ("Ljava/lang/String;".equals(m.returnType) && m.hasParams("Ljava/lang/String;")) {
+                    tempReadLineMethod = m.name;
+                } else if ("I".equals(m.returnType) && m.paramTypes.isEmpty() && m.body().hasString("getBoardTempure")) {
+                    tempBoardMethod = m.name;
+                } else if ("D".equals(m.returnType) && m.paramTypes.isEmpty() && m.body().hasStringContaining("tshell_game")) {
+                    tempShellMethod = m.name;
+                }
+            }
+            break;
+        }
+        if (tempHelperClass == null) tempHelperClass = "com.vivo.common.e";
+        if (tempPathField == null) tempPathField = "a";
+        if (tempReadLineMethod == null) tempReadLineMethod = "f";
+        if (tempBoardMethod == null) tempBoardMethod = "a";
+        if (tempShellMethod == null) tempShellMethod = "b";
+
+        return new PerfStatsTargets(
+                statusPanelClass,
+                cpuHelperClass, cpuSingleton, cpuCurFreqMethod, cpuMaxFreqMethod, cpuFallbackUsageMethod,
+                gpuHelperClass, gpuSingleton, gpuUsageMethod,
+                tempHelperClass, tempPathField, tempReadLineMethod, tempBoardMethod, tempShellMethod);
     }
 
     private static String findSingleClassByString(DexScanner.DexIndex index, String marker) {

@@ -802,6 +802,19 @@ fun SettingsTab(
                         modifier = Modifier.padding(horizontal = 16.dp),
                         color = MiuixTheme.colorScheme.dividerLine,
                     )
+                    SwitchPreference(
+                        title = language.tr("Extra performance stats", "Thông số hiệu suất mở rộng"),
+                        summary = language.tr(
+                            "Show CPU%, GPU%, RAM, and board/battery temps in Performance panel",
+                            "Hiển thị %CPU, %GPU, RAM và nhiệt độ bo/pin trong Bảng hiệu suất",
+                        ),
+                        checked = defaults.perfExtraStats,
+                        onCheckedChange = { onToggleFlag("perf_extra_stats", it) },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MiuixTheme.colorScheme.dividerLine,
+                    )
                     ArrowPreference(
                         title = language.tr("Restart GameCube", "Khởi động lại GameCube"),
                         summary = language.tr(

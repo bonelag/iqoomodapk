@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
             targetFps = 120,
             bypassDevice = true,
             hideGameCenter = true,
+            perfExtraStats = true,
             fpsCounterMode = 0,
             rrmGlobalHz = 0,
             rrmPriority = 8,
@@ -658,6 +659,7 @@ class MainActivity : ComponentActivity() {
                     show = showSidebarSheet,
                     initial = appearanceState,
                     hideGameCenter = defaultsState.hideGameCenter,
+                    perfExtraStats = defaultsState.perfExtraStats,
                     language = language,
                     onPickMedia = { slot ->
                         pendingBackdropSlot = slot

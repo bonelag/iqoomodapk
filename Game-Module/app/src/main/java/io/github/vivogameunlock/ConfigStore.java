@@ -31,6 +31,7 @@ final class ConfigStore {
         for (String key : FLAGS) b.putBoolean(key, p.getBoolean(key, true));
         b.putBoolean("bypass_device", p.getBoolean("bypass_device", true));
         b.putBoolean("hide_game_center", p.getBoolean("hide_game_center", true));
+        b.putBoolean("perf_extra_stats", p.getBoolean("perf_extra_stats", true));
         b.putInt("fps_counter_mode", Policy.normalizeFpsCounterMode(p.getInt("fps_counter_mode", 0)));
         b.putInt("rrm_global_hz", Policy.normalizeRefreshHz(p.getInt("rrm_global_hz", 0)));
         b.putInt("rrm_priority", Policy.normalizePriority(p.getInt("rrm_priority", 8)));
@@ -46,6 +47,7 @@ final class ConfigStore {
         for (String key : FLAGS) e.putBoolean(key, b.getBoolean(key, true));
         e.putBoolean("bypass_device", b.getBoolean("bypass_device", true));
         e.putBoolean("hide_game_center", b.getBoolean("hide_game_center", true));
+        e.putBoolean("perf_extra_stats", b.getBoolean("perf_extra_stats", true));
         e.putInt("fps_counter_mode", Policy.normalizeFpsCounterMode(b.getInt("fps_counter_mode", 0)));
         e.putInt("rrm_global_hz", Policy.normalizeRefreshHz(b.getInt("rrm_global_hz", 0)));
         e.putInt("rrm_priority", Policy.normalizePriority(b.getInt("rrm_priority", 8)));

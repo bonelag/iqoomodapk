@@ -21,6 +21,8 @@
 -keep class io.github.vivogameunlock.SidebarAppearanceHooks$* { *; }
 -keep class io.github.vivogameunlock.OverlayExtraHooks { *; }
 -keep class io.github.vivogameunlock.OverlayExtraHooks$* { *; }
+-keep class io.github.vivogameunlock.PerformanceStatsHooks { *; }
+-keep class io.github.vivogameunlock.PerformanceStatsHooks$* { *; }
 -keep class io.github.vivogameunlock.RrmRefreshHooks { *; }
 -keep class io.github.vivogameunlock.RrmRefreshHooks$* { *; }
 -keep class io.github.vivogameunlock.MainActivity { *; }

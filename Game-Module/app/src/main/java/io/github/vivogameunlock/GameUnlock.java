@@ -27,7 +27,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
 /** Version-specific hooks for the artifacts documented in research/HOOKS.md. */
 public final class GameUnlock implements IXposedHookLoadPackage {
-    static final String VERSION = "0.5.5";
+    static final String VERSION = "0.5.6";
     private static final String TARGET_FINGERPRINT = "vivo/PD2507/PD2507:15/AP3A.240905.015.A2_V000L1/compiler251024223111:user/release-keys";
     private static final boolean EXACT_PINNED_ROM = "PD2507".equals(Build.DEVICE)
             && Build.VERSION.SDK_INT == 35 && TARGET_FINGERPRINT.equals(Build.FINGERPRINT);
@@ -223,6 +223,7 @@ public final class GameUnlock implements IXposedHookLoadPackage {
         GpuControlHooks.install(loader, state, targets);
         SidebarAppearanceHooks.install(loader, state, targets);
         OverlayExtraHooks.install(loader, state, targets);
+        PerformanceStatsHooks.install(loader, state, targets);
         // Dynamic fallback feature & quick-switch gates for non-PD2507 devices / updated GameCube versions
         if (targets != null && targets.core != null) {
             try {
